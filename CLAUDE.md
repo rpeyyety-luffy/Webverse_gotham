@@ -216,6 +216,9 @@ Control Room (login):
 - `/control/command/` — S.H.I.E.L.D. Emergency Command Centre (dark): threat level NORMAL/ELEVATED/CRITICAL
   with reasons, counts, resources by kind with SHORTAGE tags, uncovered incidents, critical incidents, live map.
   Filled from `/api/live/` every 5 s; beep + voice when the threat level goes up. A threat strip is on `/control/`.
+  Also a "Global critical emergencies" panel (`static/emergency/global.js`): REAL Orange/Red alerts from the
+  free GDACS + USGS public feeds (no key, read by the browser every 10 min), labelled as real data and kept
+  separate from the SIMULATED Pune demo; if the feeds are down it says "Global feed unavailable".
 - `/control/resources/` — all resources, change status.
 
 Responder (stretch): `/responder/` — my assignments with buttons En route / Arrived / Completed.
