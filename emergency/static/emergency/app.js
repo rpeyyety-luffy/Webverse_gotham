@@ -101,6 +101,8 @@ function speak(text) {
 // A new report keeps sounding until staff deliberately acknowledge it.
 let audioEnabled = false;
 let sirenTimer = null;
+let speechTimer = null;
+let alarmMessage = '';
 
 soundButton.addEventListener('click', () => {
   audioEnabled = true;
@@ -128,21 +130,36 @@ function playSirenBurst() {
 }
 
 function startAlarm(message) {
-  if (!audioEnabled || sirenTimer !== null) return;
+  if (!audioEnabled) return;
+  alarmMessage = message;
+  if (sirenTimer !== null) {
+    announce(alarmMessage);
+    return;
+  }
   playSirenBurst();
   sirenTimer = window.setInterval(playSirenBurst, 900);
+  announce(alarmMessage);
+  speechTimer = window.setInterval(() => announce(alarmMessage), 10000);
+  silenceButton.classList.remove('hidden');
+  document.title = 'ALARM — Control Room';
+}
+
+function announce(message) {
   speechSynthesis.cancel();
+  alarmMessage = '';
   const speech = new SpeechSynthesisUtterance(message);
   speech.rate = 0.9;
   speechSynthesis.speak(speech);
-  silenceButton.classList.remove('hidden');
-  document.title = 'ALARM — Control Room';
 }
 
 function stopAlarm() {
   if (sirenTimer !== null) {
     window.clearInterval(sirenTimer);
     sirenTimer = null;
+  }
+  if (speechTimer !== null) {
+    window.clearInterval(speechTimer);
+    speechTimer = null;
   }
   speechSynthesis.cancel();
   silenceButton.classList.add('hidden');
@@ -159,7 +176,24 @@ function checkForNewIncident(latest) {
   if (lastSeenId !== null && latest.id > lastSeenId) {
     // Citizens often type "Near ..." themselves, so drop it to avoid saying "near near"
     const place = latest.location.replace(/^near\s+/i, '');
-    banner.textContent = `🚨 New incident ${latest.code}: ${latest.category} near ${place} — click to view`;
+    const people = latest.people_affected ? `${latest.people_affected} people reported affected` : 'People affected not yet known';
+    banner.innerHTML = `
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p class="text-sm font-black tracking-widest">EMERGENCY ALERT — ACTION REQUIRED</p>
+          <h2 class="text-3xl font-black mt-1">${escapeHtml(latest.category)}</h2>
+        </div>
+        <span class="rounded-full bg-white px-3 py-1 text-sm font-black text-red-800">${escapeHtml(latest.severity)}</span>
+      </div>
+      <dl class="mt-4 grid gap-2 text-base sm:grid-cols-2">
+        <div><dt class="font-bold">Incident</dt><dd>${escapeHtml(latest.code)}</dd></div>
+        <div><dt class="font-bold">Status</dt><dd>${escapeHtml(latest.status)}</dd></div>
+        <div><dt class="font-bold">Location</dt><dd>${escapeHtml(latest.location)}</dd></div>
+        <div><dt class="font-bold">Reported</dt><dd>${escapeHtml(latest.reported_at)}</dd></div>
+        <div class="sm:col-span-2"><dt class="font-bold">Details</dt><dd>${escapeHtml(latest.description || 'No description supplied.')}</dd></div>
+        <div class="sm:col-span-2"><dt class="font-bold">Impact</dt><dd>${escapeHtml(people)}</dd></div>
+      </dl>
+      <p class="mt-4 inline-block rounded-lg bg-red-950 px-4 py-2 font-bold">Open incident and acknowledge the alarm →</p>`;
     banner.href = latest.url;
     banner.classList.remove('hidden');
     startAlarm(`Emergency alert. A ${latest.category} incident has been reported near ${place}.`);

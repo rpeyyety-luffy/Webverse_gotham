@@ -367,7 +367,12 @@ def api_live(request):
             'id': latest.id,
             'code': latest.code,
             'category': latest.category,
+            'severity': latest.severity,
+            'status': latest.status,
             'location': latest.location_text,
+            'description': latest.description,
+            'people_affected': latest.people_affected,
+            'reported_at': latest.created_at.strftime('%d %b %Y, %H:%M'),
             'url': reverse('control_incident', args=[latest.code]),
         } if latest else None,
         'incidents': [
