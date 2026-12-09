@@ -38,8 +38,8 @@
   const SEVERITY_COLOURS = { Critical: '#dc2626', High: '#f97316', Medium: '#eab308', Low: '#16a34a' };
   const points = JSON.parse(document.getElementById('alert-data').textContent);
   const map = L.map('map').setView([18.5204, 73.8567], 12);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '&copy; OpenStreetMap contributors'
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
   }).addTo(map);
 
   // A 1 km circle around the AREA centre, never a pin on the exact spot

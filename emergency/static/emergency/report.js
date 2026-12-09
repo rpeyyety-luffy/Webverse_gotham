@@ -351,8 +351,8 @@ function showGps() {
 function setUpMap() {
   if (map !== null) return;
   map = L.map('map').setView([18.5204, 73.8567], 12);  // centre of Pune
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '&copy; OpenStreetMap contributors'
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
   }).addTo(map);
   map.on('click', (e) => {
     pinFromUser = true;

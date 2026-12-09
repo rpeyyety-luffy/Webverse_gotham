@@ -49,6 +49,12 @@ else:
 # (".vercel.app" = our Vercel site and preview links, ".pythonanywhere.com" = yourname.pythonanywhere.com)
 ALLOWED_HOSTS = ['localhost', '127.0.0.1', '.vercel.app', '.pythonanywhere.com']
 
+# When our pages load something from another website (OpenStreetMap map tiles and place names),
+# tell it only our site's address, e.g. "https://webversegotham.vercel.app/" - never the page path,
+# so incident codes in links like /track/INC-0005/ are not shared. OpenStreetMap blocks map tiles
+# ("Access blocked") when this is missing, which happened with Django's default ('same-origin').
+SECURE_REFERRER_POLICY = 'strict-origin-when-cross-origin'
+
 # Forms (login, report, buttons) are only accepted from these addresses
 CSRF_TRUSTED_ORIGINS = ['https://webversegotham.vercel.app', 'https://*.vercel.app',
                         'https://*.pythonanywhere.com']
