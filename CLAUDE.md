@@ -103,11 +103,15 @@ citizen's tracking page updates → citizen sees nearest shelter + safety tips f
     because SQLite can't keep data on Vercel. Laptops still use SQLite. See DEPLOY.md.
 - Django templates + **Tailwind CSS via CDN** (no npm, no build step)
 - **Leaflet.js + OpenStreetMap** via CDN for maps (no API keys)
-- Small vanilla JavaScript only for: map, "use my location", polling, alarm sound, text-to-speech
-- Pillow for image uploads
+- Small vanilla JavaScript only for: map, "use my location", polling, alarm sound, text-to-speech,
+  shrinking photos / taking still frames from videos before the AI check
+- Pillow for images (demo placeholder photos)
+- **Anthropic Python SDK** (`anthropic`) for the AI Hazard Analyzer, model `claude-opus-5-5`
+  - Exception (team decision): this is the only paid API. It needs `ANTHROPIC_API_KEY`;
+    without it the app still works and citizens choose the type themselves.
 
 Do NOT add: React, Supabase, PostGIS, Celery, Redis, Django Channels/WebSockets, Docker,
-paid APIs, Google Maps, SMS/email/push providers.
+other paid APIs, Google Maps, SMS/email/push providers.
 
 ## Coding rules
 - Use **function-based views** (easier to read than class-based views).
@@ -125,7 +129,11 @@ paid APIs, Google Maps, SMS/email/push providers.
 - All demo data is **SIMULATED** and labelled as such in the UI footer and seed data.
 - ETA is **approximate** (straight-line distance ÷ average speed). Always label it "approx."
 - The app never claims to contact real emergency services. Show a visible "Call 112" link instead.
-- Never block a report because a photo or optional field is missing.
+- Never block a report because a photo or optional field is missing. If the AI fails, the citizen
+  simply picks the type.
+- AI results are always labelled "AI suggestion · may be wrong". The citizen can say "Wrong hazard"
+  and add a one-line note; the Control Room sees both and always verifies.
+- The AI result is kept on the server (session), never trusted from the browser.
 - Never show reporter name/phone on public pages; only Control Room sees them.
 - Public pages show only verified incidents, at area level, with no personal info.
 - Suspicious/duplicate reports are **flagged**, never auto-deleted.
@@ -139,10 +147,11 @@ emergency/           # the single main app
   views.py           # page logic
   urls.py
   utils.py           # haversine, eta, duplicates, suggestions, auto-priority
+  hazard_ai.py       # AI Hazard Analyzer: one Claude call that names the hazard in a photo
   admin.py
   management/commands/seed_demo.py   # loads simulated Pune demo data
   templates/emergency/...
-  static/emergency/  # alarm.mp3 (optional), app.js
+  static/emergency/  # app.js (Control Room dashboard), report.js (home page report steps)
 media/               # uploaded photos
 ```
 
@@ -150,7 +159,9 @@ media/               # uploaded photos
 - **Incident**: `code` (e.g. INC-0001, auto), `category` (choices below), `description`, `severity`
   (Low/Medium/High/Critical), `latitude`, `longitude`, `location_text`, `people_affected` (optional),
   `photo` (optional), `reporter_name`/`reporter_phone` (optional, private), `status`, `is_verified`,
-  `duplicate_of` (optional FK to Incident), `created_at`, `updated_at`.
+  `duplicate_of` (optional FK to Incident), `created_at`, `updated_at`,
+  AI check: `ai_category`, `ai_confidence` (0–100), `ai_summary`, `citizen_disagreed`, `citizen_note`
+  (one line, max 140), `photo_preview` (small JPEG as a data URL, because Vercel can't keep files).
 - **Resource**: `code` (e.g. AMB-01), `kind` (Ambulance/Fire Truck/Rescue Team/Police/Boat Team),
   `station_name`, `latitude`, `longitude`, `status` (Available/Assigned/En route/Busy/Offline), `phone`.
 - **Assignment**: `incident` FK, `resource` FK, `assigned_by` FK User, `status`
@@ -175,8 +186,11 @@ Incident status flow: Reported → Verified → Resource Assigned → En route �
 
 ## Pages
 Public:
-- `/` Home — big category buttons for quick reporting, "Call 112", links to shelters and safety.
-- `/report/` Report form — "Use my location" button + Leaflet map to drag the pin; optional photo.
+- `/` Home = the report flow, in steps: (1) take/upload a photo or video, or skip;
+  (2) the AI suggests the hazard → "Yes, that's right" or "No, wrong hazard" (pick the right type +
+  one-line note); without a photo, pick the type; (3) "Use my location" + Leaflet map pin, optional
+  details → Send. "Call 112" always at the top. `/report/` redirects here (keeps `?category=`).
+- `/api/analyze/` (POST) — up to 4 JPEG frames → AI suggestion as JSON. Max 10 checks per visitor per hour.
 - `/report/<code>/done/` Success — shows incident code clearly.
 - `/track/` and `/track/<code>/` — status timeline, assigned resource type + approx ETA,
   nearest open shelters for that category, safety guide for that category. Auto-refresh every 10 s.
@@ -190,7 +204,7 @@ Control Room (login):
   incident list with filters. Polls `/api/live/` every 5 s; on a new incident plays a beep and speaks
   "Emergency alert. A <category> incident has been reported near <location>." via browser speechSynthesis
   (with a mute toggle).
-- `/control/incident/<code>/` — details, photo, verify / mark false alarm, set severity, update status,
+- `/control/incident/<code>/` — details, photo + AI check (what the AI said, and the citizen's correction), verify / mark false alarm, set severity, update status,
   possible duplicates, **suggested resources** (available, right kind, sorted by distance, approx ETA),
   one-click assign, timeline.
 - `/control/resources/` — all resources, change status.
@@ -214,14 +228,16 @@ When assignment Completed: resource → Available again.
 ## Demo data (`python manage.py seed_demo`)
 All marked SIMULATED. Pune localities (Kothrud, Shivajinagar, Swargate, Hadapsar, Baner, Bibwewadi,
 Sinhagad Road, Katraj). About 12 resources across them, 6 shelters (schools/halls/stadium),
-8 sample incidents in different statuses, safety guides for every category, emergency contacts.
+8 sample incidents in different statuses (2 with a simulated AI check: one confirmed, one corrected),
+safety guides for every category, emergency contacts.
 Users: `admin/admin1234` (superuser), `control/demo1234` (control_room), `responder1/demo1234` (responder).
 
 ## Commands
 ```
 python -m venv venv
 venv\Scripts\activate            # Windows  (macOS/Linux: source venv/bin/activate)
-pip install -r requirements.txt   # Django + Pillow, pinned versions (needs Python 3.12+)
+pip install -r requirements.txt   # Django, Pillow, psycopg, anthropic, pinned (needs Python 3.12+)
+export ANTHROPIC_API_KEY=...      # optional: turns on the AI photo check (Windows: set ANTHROPIC_API_KEY=...)
 python manage.py makemigrations
 python manage.py migrate
 python manage.py seed_demo
@@ -229,7 +245,9 @@ python manage.py runserver
 ```
 
 ## Design
-Dark navy background, high contrast, mobile-first, large buttons on citizen pages.
+Clean light design: white cards on a light grey background, dark text, red only for danger and
+"Call 112". Mobile-first, large buttons on citizen pages. Shared styles (`card`, `btn`, `btn-primary`,
+`btn-danger`, `input`, `label`, ...) are defined once in `base.html`; use them instead of long class lists.
 Colours: Red = Critical, Orange = High, Yellow = Medium/warning, Green = Available, Blue = info.
 Every list has loading/empty states ("No active incidents").
 

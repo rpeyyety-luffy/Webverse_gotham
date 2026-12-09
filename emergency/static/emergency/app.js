@@ -1,7 +1,7 @@
 // Control Room dashboard: live map, stat cards, and sound + voice alerts.
 // Every 5 seconds we ask the server (/api/live/) for fresh data and redraw.
 
-const SEVERITY_COLOURS = { Critical: '#dc2626', High: '#f97316', Medium: '#facc15', Low: '#16a34a' };
+const SEVERITY_COLOURS = { Critical: '#dc2626', High: '#f97316', Medium: '#eab308', Low: '#16a34a' };
 const RESOURCE_ICONS = { 'Ambulance': '🚑', 'Fire Truck': '🚒', 'Rescue Team': '🛟', 'Police': '🚓', 'Boat Team': '🚤' };
 
 const mapDiv = document.getElementById('control-map');

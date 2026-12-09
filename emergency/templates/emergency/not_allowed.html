@@ -1,10 +1,10 @@
 {% extends "emergency/base.html" %}
 
 {% block content %}
-<section class="text-center py-10">
+<section class="max-w-md mx-auto card p-8 text-center">
   <div class="text-5xl">⛔</div>
   <h1 class="text-2xl font-extrabold mt-3">Not allowed</h1>
-  <p class="text-slate-300 mt-2">This page is only for Control Room staff. You are logged in as <strong>{{ user.username }}</strong>.</p>
-  <a href="{% url 'home' %}" class="inline-block mt-5 bg-blue-600 hover:bg-blue-700 font-bold px-6 py-2 rounded-lg">Go to home</a>
+  <p class="muted mt-2">This page is only for authorised staff. You are logged in as <strong class="text-slate-900">{{ user.username }}</strong>.</p>
+  <a href="{% url 'home' %}" class="btn btn-primary mt-5">Go to home</a>
 </section>
 {% endblock %}

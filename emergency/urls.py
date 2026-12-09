@@ -12,6 +12,7 @@ urlpatterns = [
     path('track/', views.track, name='track'),
     path('track/<str:code>/', views.track, name='track_code'),
     path('api/severity/', views.severity_api, name='severity_api'),
+    path('api/analyze/', views.analyze_api, name='analyze_api'),
     path('shelters/', views.shelters, name='shelters'),
     path('safety/', views.safety_index, name='safety'),
     path('safety/<slug:slug>/', views.safety_detail, name='safety_detail'),

@@ -3,23 +3,23 @@
 {% block title %}Report sent – {{ incident.code }}{% endblock %}
 
 {% block content %}
-<section class="text-center py-8 max-w-xl mx-auto">
-  <div class="text-5xl">✅</div>
-  <h1 class="text-2xl font-extrabold mt-3">Your report has been sent</h1>
-  <p class="text-slate-300 mt-2">Save this code. You need it to track your report.</p>
+<section class="max-w-lg mx-auto text-center py-4">
+  <div class="w-16 h-16 mx-auto rounded-full bg-green-100 text-green-700 text-3xl grid place-items-center">✓</div>
+  <h1 class="page-title mt-4">Your report has been sent</h1>
+  <p class="muted mt-2">The Control Room will check it and send help. Save this code to track your report.</p>
 
-  <div class="mt-5 bg-blue-950 border-2 border-yellow-400 rounded-2xl py-6">
-    <div class="text-slate-400 text-sm uppercase tracking-widest">Your incident code</div>
-    <div class="text-5xl sm:text-6xl font-extrabold tracking-wider text-yellow-400 mt-1">{{ incident.code }}</div>
+  <div class="card mt-6 py-6 px-4">
+    <div class="eyebrow">Your incident code</div>
+    <div class="text-5xl sm:text-6xl font-black tracking-wider text-slate-900 mt-2 select-all">{{ incident.code }}</div>
+    <div class="mt-3 text-sm muted">{{ incident.category }} · {{ incident.location_text }}</div>
   </div>
 
-  <a href="{% url 'track_code' incident.code %}"
-     class="inline-block mt-6 bg-blue-600 hover:bg-blue-700 text-lg font-bold px-8 py-3 rounded-xl">
-    🔎 Track this report
-  </a>
-  <p class="text-slate-400 text-sm mt-6">
+  <a href="{% url 'track_code' incident.code %}" class="btn btn-primary w-full mt-5 text-lg">🔎 Track this report</a>
+  <a href="{% url 'safety_detail' safety_slug %}" class="btn btn-secondary w-full mt-3">🛟 What to do now: {{ incident.category }} safety tips</a>
+
+  <p class="text-sm muted mt-6">
     This app does not contact emergency services directly.
-    If a life is in danger, <a href="tel:112" class="text-red-400 font-bold underline">call 112</a> now.
+    If a life is in danger, <a href="tel:112" class="text-red-700 font-bold underline">call 112</a> now.
   </p>
 </section>
 {% endblock %}

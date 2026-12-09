@@ -19,6 +19,14 @@ Right now the live site needs **no Vercel settings at all**:
 - **Secret key:** if `DJANGO_SECRET_KEY` isn't set in Vercel, the app makes a random one each time it
   starts (the key in `settings.py` is public on GitHub, so it is never used online).
 
+**Turning on the AI photo check (one-time, 2 minutes):**
+1. Get an API key at **console.anthropic.com** → API Keys → Create Key (it starts with `sk-ant-`).
+   Each photo check costs roughly 1–3 US cents, so set a monthly spend limit in the Console.
+2. Vercel → the **webversegotham** project → **Settings** → **Environment Variables** →
+   add `ANTHROPIC_API_KEY` with the key, for **Production** (and Preview if you like).
+3. **Deployments** → the latest one → **⋯** → **Redeploy** (settings only apply to new deployments).
+Without the key the site still works: the photo is saved and the citizen picks the type.
+
 **Changing the demo data:** delete `db.sqlite3` (back it up first if needed), run `migrate`, run
 `DEMO_ADMIN_PASSWORD=some-secret python manage.py seed_demo`, then move `db.sqlite3` to
 `demo_data/demo.sqlite3`, then commit and push.
@@ -43,7 +51,7 @@ Your laptop ──git push──▶ GitHub ──auto──▶ Vercel builds & r
 - `vercel.json` tells Vercel this is a **Django** project (`"framework": "django"`). Without it, Vercel kept the old
   "Other" (static website) setting from when this repo was a plain HTML site, and showed 404.
 - Vercel finds `manage.py`, so it knows where the Django app is. It installs `requirements.txt`, collects static files (like `app.js`) and serves them from its CDN.
-- **On laptops nothing changes:** SQLite, DEBUG on, photo uploads on.
+- **On laptops nothing changes:** SQLite and DEBUG on.
 
 ## Why the live site is different from our laptops
 
@@ -52,17 +60,18 @@ Your laptop ──git push──▶ GitHub ──auto──▶ Vercel builds & r
 | Database | SQLite file | Demo copy in `/tmp` now; **Neon PostgreSQL** after the upgrade | Vercel's disk is read-only and temporary |
 | DEBUG | On | **Off** | Debug pages would show our code and settings to anyone |
 | Secret key | Dev key in `settings.py` | `DJANGO_SECRET_KEY` in Vercel, or random at start-up | The dev key is public on GitHub |
-| Photo upload | On | **Off** ("turned off on the online demo") | No storage for uploaded files on Vercel |
+| Photos | Small preview saved in the database | Same | Vercel can't keep uploaded files, so we store a ~50 KB copy as text |
+| AI photo check | On if `ANTHROPIC_API_KEY` is set in your terminal | On if `ANTHROPIC_API_KEY` is set in Vercel | The key is a secret, so it is never in the code |
 | Admin password | `admin1234` | Random secret (see `.env.live`) | `admin1234` is public in our README |
 
 `webverse/settings.py` picks the right column automatically: Vercel sets `VERCEL=1` on the live site.
 
 ## What we changed in the code
 
-- `webverse/settings.py`: reads `DATABASE_URL`, `DJANGO_SECRET_KEY` and `VERCEL`; allowed hosts and CSRF for `*.vercel.app`; secure cookies; `STATIC_ROOT`; `ALLOW_PHOTO_UPLOADS`; removed the unused email setting.
+- `webverse/settings.py`: reads `DATABASE_URL`, `DJANGO_SECRET_KEY` and `VERCEL`; allowed hosts and CSRF for `*.vercel.app`; secure cookies; `STATIC_ROOT`; removed the unused email setting.
 - `requirements.txt`: added `psycopg[binary]` so Django can talk to PostgreSQL.
 - `.python-version`: `3.12` (Vercel's default; Django 6.1 needs 3.12 or newer).
-- `emergency/forms.py` + `report.html`: hide the photo field when uploads are off.
+- Later, for the AI photo check: `anthropic` in `requirements.txt`, and photos saved as a small preview in the database (works on Vercel).
 - `seed_demo.py`: the admin password comes from `DEMO_ADMIN_PASSWORD` if it is set.
 - `.gitignore`: ignores `staticfiles/`, `.env*` files and `.vercel/`.
 

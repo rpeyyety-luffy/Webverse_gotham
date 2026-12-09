@@ -2,12 +2,15 @@
 
 A web app for emergencies in Pune (WebVerse26 hackathon, Track 1: Crisis Management & Public Safety).
 
-- **Citizens** report an emergency and track it with a code like `INC-0001`.
+- **Citizens** report an emergency (with a photo or video if they can) and track it with a code like `INC-0001`.
+- **An AI Hazard Analyzer** looks at the photo and suggests the type of emergency. If it's wrong, the
+  citizen taps "No, wrong hazard", picks the right type and adds a one-line note.
 - **The Control Room** verifies reports, sets priority and assigns the nearest suitable vehicle.
 - **Responders** update their job: En route → Arrived → Completed.
 - **Everyone** can find the nearest open shelter and safety tips for each disaster type.
 
-Built with Python + Django, SQLite, Tailwind CSS (CDN) and Leaflet + OpenStreetMap. No API keys needed.
+Built with Python + Django, SQLite, Tailwind CSS (CDN), Leaflet + OpenStreetMap, and Claude (by Anthropic)
+for the photo check. The photo check needs an API key; everything else works without one.
 
 > ⚠️ All demo data is **SIMULATED**. This app does not contact real emergency services. In a real emergency, call **112**.
 
@@ -30,8 +33,11 @@ cd Webverse_gotham
 python3 -m venv venv
 source venv/bin/activate          # Windows: venv\Scripts\activate
 
-# 3. Install Django and Pillow (for photo uploads), at the exact versions we tested
+# 3. Install Django, Pillow and the Anthropic SDK, at the exact versions we tested
 pip install -r requirements.txt
+
+# 3b. Optional: turn on the AI photo check (get a key at console.anthropic.com)
+export ANTHROPIC_API_KEY=sk-ant-...   # Windows: set ANTHROPIC_API_KEY=sk-ant-...
 
 # 4. Create the database and load the demo data
 python manage.py migrate
@@ -68,8 +74,7 @@ Citizens don't need to log in. Staff log in at **/login/**, or use the "Staff lo
 
 | Page | Address |
 |---|---|
-| Home (report by category) | `/` |
-| Report an emergency | `/report/` |
+| Home = report an emergency (photo → AI check → location) | `/` |
 | Track a report | `/track/` |
 | Shelters (map + list) | `/shelters/` |
 | Safety tips | `/safety/` |
@@ -85,7 +90,7 @@ Citizens don't need to log in. Staff log in at **/login/**, or use the "Staff lo
 | Command | What it does |
 |---|---|
 | `python manage.py seed_demo` | Deletes old demo data and loads fresh SIMULATED Pune data |
-| `python manage.py test emergency` | Runs the tests for `emergency/utils.py` |
+| `python manage.py test emergency` | Runs the tests (utils, AI answer checks, report flow; the AI is faked, so no cost) |
 | `python manage.py runserver 8001` | Starts on another port if 8000 is busy |
 
 **Want incident codes to start again at INC-0001?** Delete the `db.sqlite3` file, then run `python manage.py migrate` and `python manage.py seed_demo`.
@@ -96,3 +101,7 @@ Citizens don't need to log in. Staff log in at **/login/**, or use the "Staff lo
 - **`That port is already in use`**: another server is running. Press `Ctrl + C` in its terminal, or use port 8001.
 - **No alert sound on the dashboard**: click the **🔇 Sound off** button once. Browsers block sound until you click.
 - **"Use my location" doesn't work**: allow location access in the browser, or just tap the map to place the pin.
+- **"Photo check is switched off"**: `ANTHROPIC_API_KEY` isn't set in the terminal that runs the server.
+  Set it (step 3b) and restart `runserver`. Reports still work without it.
+- **A video can't be opened**: some phone video formats don't play in every browser. Use a photo instead,
+  or choose the type yourself.

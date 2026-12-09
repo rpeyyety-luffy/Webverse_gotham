@@ -1,3 +1,4 @@
 Django==6.1.4
 pillow==13.0.0
 psycopg[binary]==3.3.10
+anthropic==2.18.0

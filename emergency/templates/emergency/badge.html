@@ -2,10 +2,10 @@
   A coloured label for a severity or status. Use: {% include "emergency/badge.html" with value=incident.status %}
   Colours: Red = Critical, Orange = High, Yellow = Medium/warning, Green = done/good, Blue = info.
 {% endcomment %}
-<span class="inline-block whitespace-nowrap px-2.5 py-0.5 rounded-full text-sm font-semibold
+<span class="inline-block whitespace-nowrap px-2.5 py-0.5 rounded-full text-xs font-bold
   {% if value == 'Critical' %}bg-red-600 text-white
   {% elif value == 'High' %}bg-orange-500 text-white
-  {% elif value == 'Medium' or value == 'Reported' %}bg-yellow-400 text-slate-900
+  {% elif value == 'Medium' or value == 'Reported' %}bg-yellow-300 text-yellow-950
   {% elif value == 'Low' or value == 'Resolved' %}bg-green-600 text-white
-  {% elif value == 'False alarm' %}bg-slate-600 text-white
+  {% elif value == 'False alarm' %}bg-slate-200 text-slate-700
   {% else %}bg-blue-600 text-white{% endif %}">{{ value }}</span>

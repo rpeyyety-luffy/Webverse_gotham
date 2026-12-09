@@ -14,7 +14,7 @@ class IncidentUpdateInline(admin.TabularInline):
 @admin.register(Incident)
 class IncidentAdmin(admin.ModelAdmin):
     list_display = ('code', 'category', 'severity', 'status', 'is_verified', 'location_text', 'created_at')
-    list_filter = ('category', 'severity', 'status', 'is_verified')
+    list_filter = ('category', 'severity', 'status', 'is_verified', 'citizen_disagreed')
     search_fields = ('code', 'location_text', 'description')
     readonly_fields = ('code', 'created_at', 'updated_at')
     inlines = [IncidentUpdateInline]

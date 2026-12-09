@@ -8,25 +8,25 @@
 {% endblock %}
 
 {% block content %}
-<h1 class="text-2xl font-extrabold mb-1">Active alerts in Pune</h1>
-<p class="text-slate-400 mb-4">Verified emergencies only, shown by area. Avoid these areas if you can.</p>
+<h1 class="page-title">Active alerts in Pune</h1>
+<p class="muted mt-1 mb-5">Verified emergencies only, shown by area. Avoid these areas if you can.</p>
 
-<div id="map" class="h-80 rounded-xl border border-slate-700 relative z-0 mb-5"></div>
+<div id="map" class="map h-80 mb-5"></div>
 
 <div class="grid gap-3">
   {% for alert in alerts %}
-    <div class="bg-slate-900 border border-slate-700 rounded-xl p-4 flex flex-wrap items-center gap-3">
+    <div class="card p-4 flex flex-wrap items-center gap-3">
       <span class="text-3xl">{{ alert.icon }}</span>
       <div class="flex-1 min-w-[12rem]">
         <div class="font-bold text-lg">{{ alert.category }} near {{ alert.area }}</div>
-        <div class="text-slate-400 text-sm">Reported {{ alert.created_at|date:"d M, H:i" }}</div>
+        <div class="text-sm muted">Reported {{ alert.created_at|date:"d M, H:i" }}</div>
       </div>
       {% include "emergency/badge.html" with value=alert.severity %}
       {% include "emergency/badge.html" with value=alert.status %}
-      <a href="{% url 'safety_detail' alert.safety_slug %}" class="text-blue-400 underline text-sm">Safety tips →</a>
+      <a href="{% url 'safety_detail' alert.safety_slug %}" class="link text-sm">Safety tips →</a>
     </div>
   {% empty %}
-    <p class="text-slate-400">No active alerts right now. ✅</p>
+    <div class="card p-6 text-center muted">✅ No active alerts right now.</div>
   {% endfor %}
 </div>
 
@@ -35,7 +35,7 @@
 
 {% block scripts %}
 <script>
-  const SEVERITY_COLOURS = { Critical: '#dc2626', High: '#f97316', Medium: '#facc15', Low: '#16a34a' };
+  const SEVERITY_COLOURS = { Critical: '#dc2626', High: '#f97316', Medium: '#eab308', Low: '#16a34a' };
   const points = JSON.parse(document.getElementById('alert-data').textContent);
   const map = L.map('map').setView([18.5204, 73.8567], 12);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {

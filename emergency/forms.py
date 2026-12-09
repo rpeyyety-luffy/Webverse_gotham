@@ -1,49 +1,70 @@
 """Forms check what people type before anything is saved."""
+import re
+
 from django import forms
-from django.conf import settings
 
 from .models import INCIDENT_STATUS_CHOICES, SEVERITY_CHOICES, Incident, Resource
 
-# Tailwind classes shared by every input box
-INPUT_CLASSES = 'w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-slate-100'
+# Every input box gets the "input" style, defined once in base.html
+INPUT_CLASSES = 'input'
+
+# Category, AI and photo inputs are drawn by hand in home.html, so they don't get INPUT_CLASSES
+CUSTOM_DRAWN = ['category', 'ai_verdict', 'citizen_note', 'photo_preview']
+
+# The small photo preview made by the browser. Anything else is ignored (never stored).
+PREVIEW_PREFIX = 'data:image/jpeg;base64,'
+MAX_PREVIEW_LENGTH = 200_000  # about 150 KB of image
 
 
 class ReportForm(forms.ModelForm):
-    """The citizen's emergency report. Only category, description and location are required."""
+    """The citizen's emergency report. Only the type and location are required."""
 
     # Empty choice first: if left empty, the server picks a severity with auto_severity()
     severity = forms.ChoiceField(choices=[('', 'Auto-detect')] + SEVERITY_CHOICES, required=False)
+    # What the citizen said about the AI's suggestion: '' (no AI), 'agree' or 'disagree'
+    ai_verdict = forms.ChoiceField(choices=[('', ''), ('agree', 'agree'), ('disagree', 'disagree')],
+                                   required=False, widget=forms.HiddenInput())
 
     class Meta:
         model = Incident
         fields = ['category', 'description', 'severity', 'location_text', 'latitude', 'longitude',
-                  'people_affected', 'photo', 'reporter_name', 'reporter_phone']
+                  'people_affected', 'reporter_name', 'reporter_phone', 'citizen_note', 'photo_preview']
         widgets = {
-            'description': forms.Textarea(attrs={'rows': 3, 'placeholder': 'What is happening? e.g. "Fire in a shop, people trapped"'}),
+            'category': forms.RadioSelect(),
+            'description': forms.Textarea(attrs={'rows': 3, 'placeholder': 'e.g. "Fire in a shop, people trapped upstairs"'}),
             # Hidden: filled in by the map pin / "Use my location" button
             'latitude': forms.HiddenInput(),
             'longitude': forms.HiddenInput(),
+            'photo_preview': forms.HiddenInput(),
         }
         labels = {
-            'location_text': 'Location (area or landmark)',
-            'people_affected': 'People affected (optional)',
-            'photo': 'Photo (optional)',
-            'reporter_name': 'Your name (optional, private)',
-            'reporter_phone': 'Your phone (optional, private)',
+            'location_text': 'Area or landmark',
+            'people_affected': 'People affected',
+            'reporter_name': 'Your name',
+            'reporter_phone': 'Your phone',
         }
         error_messages = {
-            'latitude': {'required': 'Please set your location: tap "Use my location" or tap the map.'},
-            'longitude': {'required': 'Please set your location: tap "Use my location" or tap the map.'},
+            'category': {'required': 'Please choose the type of emergency.'},
+            'latitude': {'required': 'Please set the location: tap "Use my location" or tap the map.'},
+            'longitude': {'required': 'Please set the location: tap "Use my location" or tap the map.'},
         }
 
     def __init__(self, *args, **kwargs):
-        """Add the same Tailwind look to every visible input."""
+        """Make description optional and add the same look to every normal input."""
         super().__init__(*args, **kwargs)
-        if not settings.ALLOW_PHOTO_UPLOADS:
-            del self.fields['photo']  # live site: no disk to keep photos, so no photo field
-        for field in self.fields.values():
-            if not isinstance(field.widget, forms.HiddenInput):
+        self.fields['description'].required = False  # never block a report for a missing description
+        for name, field in self.fields.items():
+            if name not in CUSTOM_DRAWN and not isinstance(field.widget, forms.HiddenInput):
                 field.widget.attrs['class'] = INPUT_CLASSES
+
+    def clean_photo_preview(self):
+        """Keep the preview only if it really is a small JPEG made by our page; otherwise drop it."""
+        preview = self.cleaned_data.get('photo_preview', '')
+        image_text = preview[len(PREVIEW_PREFIX):]
+        if (preview.startswith(PREVIEW_PREFIX) and len(preview) <= MAX_PREVIEW_LENGTH
+                and re.fullmatch(r'[A-Za-z0-9+/]+=*', image_text)):  # only base64 letters allowed
+            return preview
+        return ''  # a bad preview is silently dropped: the report still goes through
 
 
 class StatusForm(forms.Form):

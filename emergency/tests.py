@@ -1,10 +1,14 @@
-"""Tests for utils.py. Run: python manage.py test emergency"""
+"""Tests for utils.py, the AI answer checks and the report flow. Run: python manage.py test emergency"""
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
+from django.urls import reverse
 from django.utils import timezone
 
+from .hazard_ai import check_ai_answer
 from .models import Incident, Resource, Shelter
 from .utils import (approx_eta_minutes, assign_resource, auto_severity, change_incident_status,
                     find_possible_duplicates, haversine_km, nearest_area, nearest_shelters,
@@ -185,3 +189,107 @@ class ResponderTests(TestCase):
         responder_update(self.truck_job, 'En route', self.user)
         self.assertEqual(self.incident.updates.count(), before + 1)
         self.assertEqual(self.incident.updates.last().note, 'Fire Truck is on the way.')
+
+
+class CheckAiAnswerTests(TestCase):
+    def test_good_answer_is_kept(self):
+        answer = check_ai_answer({'category': 'Fire', 'confidence': 91, 'description': 'Flames from a shop.'})
+        self.assertEqual(answer, {'category': 'Fire', 'confidence': 91, 'description': 'Flames from a shop.'})
+
+    def test_unknown_category_becomes_other(self):
+        self.assertEqual(check_ai_answer({'category': 'Volcano', 'confidence': 50, 'description': ''})['category'], 'Other')
+
+    def test_confidence_is_kept_between_0_and_100(self):
+        self.assertEqual(check_ai_answer({'category': 'Fire', 'confidence': 250})['confidence'], 100)
+        self.assertEqual(check_ai_answer({'category': 'Fire', 'confidence': -5})['confidence'], 0)
+        self.assertEqual(check_ai_answer({'category': 'Fire', 'confidence': 'lots'})['confidence'], 0)
+
+    def test_long_description_is_cut(self):
+        self.assertEqual(len(check_ai_answer({'category': 'Fire', 'confidence': 1, 'description': 'x' * 500})['description']), 200)
+
+
+# A tiny fake JPEG: real JPEG files start with the bytes FF D8 FF
+FAKE_JPEG = b'\xff\xd8\xff' + b'0' * 100
+FAKE_AI_ANSWER = {'category': 'Flood', 'confidence': 82, 'description': 'Water covering a road.'}
+PREVIEW = 'data:image/jpeg;base64,/9j/AAAA'
+
+
+class ReportFlowTests(TestCase):
+    """The home page report flow, with the AI replaced by a fake answer (no real AI call, no cost)."""
+
+    def report(self, **fields):
+        """Send a report from the home page with sensible defaults."""
+        data = {'category': 'Flood', 'location_text': 'Near Kothrud Depot',
+                'latitude': '18.5074', 'longitude': '73.8077', 'ai_verdict': '', 'citizen_note': '', 'severity': '',
+                'photo_preview': PREVIEW}
+        data.update(fields)
+        return self.client.post(reverse('home'), data)
+
+    def analyze(self):
+        """Pretend the citizen's photo was checked by the AI."""
+        with patch('emergency.views.ai_is_enabled', return_value=True), \
+             patch('emergency.views.analyze_hazard', return_value=FAKE_AI_ANSWER):
+            return self.client.post(reverse('analyze_api'), {'frames': SimpleUploadedFile('f.jpg', FAKE_JPEG)})
+
+    def test_analyze_returns_the_ai_answer(self):
+        data = self.analyze().json()
+        self.assertTrue(data['ok'])
+        self.assertEqual(data['category'], 'Flood')
+        self.assertEqual(data['icon'], '🌊')
+
+    def test_analyze_without_api_key_asks_citizen_to_choose(self):
+        with patch('emergency.views.ai_is_enabled', return_value=False):
+            data = self.client.post(reverse('analyze_api'), {'frames': SimpleUploadedFile('f.jpg', FAKE_JPEG)}).json()
+        self.assertFalse(data['ok'])
+        self.assertIn('choose the type', data['message'])
+
+    def test_analyze_rejects_files_that_are_not_jpeg(self):
+        with patch('emergency.views.ai_is_enabled', return_value=True):
+            response = self.client.post(reverse('analyze_api'), {'frames': SimpleUploadedFile('f.jpg', b'not an image')})
+        self.assertEqual(response.status_code, 400)
+
+    def test_citizen_agrees_with_ai(self):
+        self.analyze()
+        self.report(ai_verdict='agree', citizen_note='should be ignored')
+        incident = Incident.objects.get()
+        self.assertEqual(incident.ai_category, 'Flood')
+        self.assertEqual(incident.ai_confidence, 82)
+        self.assertFalse(incident.citizen_disagreed)
+        self.assertEqual(incident.citizen_note, '')
+        self.assertEqual(incident.photo_preview, PREVIEW)
+        self.assertEqual(incident.description, 'Water covering a road.')  # AI text used when description is empty
+
+    def test_citizen_says_ai_is_wrong(self):
+        self.analyze()
+        self.report(category='Other', ai_verdict='disagree', citizen_note="It's a burst water pipe")
+        incident = Incident.objects.get()
+        self.assertEqual(incident.category, 'Other')
+        self.assertEqual(incident.ai_category, 'Flood')
+        self.assertTrue(incident.citizen_disagreed)
+        self.assertEqual(incident.citizen_note, "It's a burst water pipe")
+
+    def test_report_without_photo_or_ai(self):
+        response = self.report(photo_preview='', citizen_note='no AI, so ignored')
+        incident = Incident.objects.get()
+        self.assertRedirects(response, reverse('report_done', args=[incident.code]))
+        self.assertEqual(incident.ai_category, '')
+        self.assertEqual(incident.citizen_note, '')
+        self.assertEqual(incident.updates.count(), 1)  # first timeline row
+
+    def test_severity_is_auto_detected_from_the_text(self):
+        self.report(category='Fire', description='Shop on fire, people trapped upstairs')
+        self.assertEqual(Incident.objects.get().severity, 'Critical')
+
+    def test_ai_answer_cannot_be_faked_by_the_browser(self):
+        # No /api/analyze/ call happened, so a verdict alone adds no AI result
+        self.report(ai_verdict='agree')
+        self.assertEqual(Incident.objects.get().ai_category, '')
+
+    def test_bad_photo_preview_is_dropped_but_report_is_kept(self):
+        self.report(photo_preview='javascript:alert(1)')
+        self.assertEqual(Incident.objects.get().photo_preview, '')
+
+    def test_missing_location_shows_the_form_again(self):
+        response = self.report(latitude='', longitude='')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Incident.objects.count(), 0)

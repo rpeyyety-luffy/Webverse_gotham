@@ -1,10 +1,13 @@
 """Fills the database with SIMULATED Pune demo data. Run: python manage.py seed_demo"""
+import base64
+import io
 import os
 from datetime import timedelta
 
 from django.contrib.auth.models import Group, User
 from django.core.management.base import BaseCommand
 from django.utils import timezone
+from PIL import Image, ImageDraw
 
 from emergency.models import (Assignment, EmergencyContact, Incident, IncidentUpdate,
                               Resource, SafetyGuide, Shelter)
@@ -61,6 +64,14 @@ INCIDENTS = [
     ('Fire', 'Low', 'Bibwewadi', 'Garbage dump behind market',
      'Smoke from burning garbage.', 'False alarm', 120, None),
 ]
+
+# Two examples of the AI photo check, so the Control Room page shows it in the demo.
+# landmark: (what the AI said, confidence %, AI description, citizen said wrong?, citizen's note)
+AI_EXAMPLES = {
+    'Near Vitthalwadi bridge': ('Flood', 88, 'Brown water covering a street up to the doorsteps of houses.', False, ''),
+    'Baner Road, near bus stop': ('Road Accident', 64, 'A man lying on a footpath next to a busy road.', True,
+                                  'Nobody hit him, he fainted in the heat'),
+}
 
 # The status steps an incident goes through, in order
 STATUS_ORDER = ['Reported', 'Verified', 'Resource Assigned', 'En route', 'Arrived', 'Resolved']
@@ -139,6 +150,7 @@ class Command(BaseCommand):
         Resource.objects.filter(code__in=['FT-02', 'AMB-01']).update(responder=users['responder'])
         self.create_shelters()
         self.create_incidents(users['control'])
+        self.add_ai_examples()
         self.create_safety_info()
         self.stdout.write(self.style.SUCCESS('SIMULATED demo data loaded.'))
 
@@ -230,6 +242,18 @@ class Command(BaseCommand):
             if resource_code:
                 self.create_assignment(incident, resource_code, status, control_user, created)
 
+    def add_ai_examples(self):
+        """Add the simulated AI photo check results (with a placeholder 'photo') to two incidents."""
+        for landmark, (ai_category, confidence, summary, disagreed, note) in AI_EXAMPLES.items():
+            incident = Incident.objects.get(location_text__startswith=landmark)
+            incident.ai_category = ai_category
+            incident.ai_confidence = confidence
+            incident.ai_summary = f'[SIMULATED] {summary}'
+            incident.citizen_disagreed = disagreed
+            incident.citizen_note = note
+            incident.photo_preview = placeholder_photo(f'SIMULATED PHOTO\n{incident.category}')
+            incident.save()
+
     def create_timeline(self, incident, final_status, control_user, created):
         """Add one timeline row for each status step the incident has passed."""
         if final_status == 'False alarm':
@@ -276,3 +300,12 @@ class Command(BaseCommand):
             SafetyGuide.objects.create(category=category, before=before, during=during, after=after)
         for name, number, description in CONTACTS:
             EmergencyContact.objects.create(name=name, number=number, description=description)
+
+
+def placeholder_photo(text):
+    """Make a small grey JPEG with text on it, as a data URL (same format the report page saves)."""
+    image = Image.new('RGB', (480, 300), (203, 213, 225))
+    ImageDraw.Draw(image).multiline_text((24, 24), text, fill=(30, 41, 59), font_size=36)
+    buffer = io.BytesIO()
+    image.save(buffer, format='JPEG', quality=70)
+    return 'data:image/jpeg;base64,' + base64.b64encode(buffer.getvalue()).decode('ascii')

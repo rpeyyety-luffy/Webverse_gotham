@@ -1,37 +1,236 @@
 {% extends "emergency/base.html" %}
+{% load static %}
+
+{% block title %}Report an emergency – WEBVERSE Pune{% endblock %}
+
+{% block head %}
+<!-- Leaflet map library from CDN (uses free OpenStreetMap tiles, no API key) -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<!-- Step indicator colours: report.js sets data-state="done" / "current" on each step -->
+<style type="text/tailwindcss">
+  [data-stepper]                    { @apply text-slate-400; }
+  [data-stepper][data-state=current]{ @apply text-slate-900; }
+  [data-stepper][data-state=done]   { @apply text-slate-700; }
+  .step-dot                         { @apply w-6 h-6 rounded-full grid place-items-center text-xs bg-slate-200 text-slate-500; }
+  [data-state=current] .step-dot    { @apply bg-slate-900 text-white; }
+  [data-state=done] .step-dot       { @apply bg-green-600 text-white; }
+</style>
+{% endblock %}
 
 {% block content %}
-<section class="text-center py-6">
-  <h1 class="text-3xl sm:text-4xl font-extrabold">Emergency in Pune?</h1>
-  <p class="text-slate-300 mt-2">Tap the type of emergency to report it. Help is coordinated by the Control Room.</p>
-  <a href="tel:112" class="inline-block mt-5 bg-red-600 hover:bg-red-700 text-white text-xl font-bold px-8 py-4 rounded-xl">
-    📞 Life in danger? Call 112 now
-  </a>
-</section>
+<div class="max-w-2xl mx-auto">
 
-<!-- One big button per category; it opens the report form with that category picked -->
-<section class="grid grid-cols-2 sm:grid-cols-3 gap-4 mt-4">
-  {% for category, icon in categories %}
-    <a href="{% url 'report' %}?category={{ category|urlencode }}"
-       class="bg-blue-950 hover:bg-blue-900 border border-blue-800 rounded-xl p-5 text-center">
-      <div class="text-4xl">{{ icon }}</div>
-      <div class="mt-2 text-lg font-bold">{{ category }}</div>
-    </a>
-  {% endfor %}
-</section>
+  <!-- Always at the top: the fastest way to get help -->
+  <a href="tel:112" class="flex items-center gap-3 rounded-2xl bg-red-50 border border-red-200 px-4 py-3 mb-6 hover:bg-red-100">
+    <span class="text-2xl">🚨</span>
+    <span class="flex-1 text-red-900"><strong>Life in danger?</strong> Call 112 first, then report here.</span>
+    <span class="font-bold text-red-700 whitespace-nowrap">Call 112 →</span>
+  </a>
 
-<section class="grid sm:grid-cols-3 gap-4 mt-8">
-  <a href="{% url 'track' %}" class="bg-slate-900 border border-slate-700 rounded-xl p-4 hover:border-blue-500">
-    <div class="font-bold">🔎 Track my report</div>
-    <div class="text-slate-400 text-sm">Enter your incident code, e.g. INC-0001</div>
-  </a>
-  <a href="/shelters/" class="bg-slate-900 border border-slate-700 rounded-xl p-4 hover:border-blue-500">
-    <div class="font-bold">🏫 Find a shelter</div>
-    <div class="text-slate-400 text-sm">Nearest open shelters on a map</div>
-  </a>
-  <a href="/safety/" class="bg-slate-900 border border-slate-700 rounded-xl p-4 hover:border-blue-500">
-    <div class="font-bold">🛟 Safety tips</div>
-    <div class="text-slate-400 text-sm">What to do before, during and after</div>
-  </a>
-</section>
+  <!-- Step indicator: report.js highlights the current step -->
+  <ol class="flex items-center gap-2 text-sm font-semibold mb-5" aria-label="Steps">
+    <li data-stepper="photo" class="flex items-center gap-2"><span class="step-dot">1</span>Photo</li>
+    <li class="flex-1 h-px bg-slate-200"></li>
+    <li data-stepper="type" class="flex items-center gap-2"><span class="step-dot">2</span>Type</li>
+    <li class="flex-1 h-px bg-slate-200"></li>
+    <li data-stepper="details" class="flex items-center gap-2"><span class="step-dot">3</span>Location</li>
+  </ol>
+
+  <!--
+    One form, shown in steps. report.js shows one step at a time.
+    novalidate: the browser can't check fields inside hidden steps, so the server (ReportForm) checks them.
+  -->
+  <form id="report-form" method="post" action="{% url 'home' %}" novalidate
+        data-start-step="{{ start_step }}" data-analyze-url="{% url 'analyze_api' %}"
+        data-severity-url="{% url 'severity_api' %}" data-ai-enabled="{{ ai_enabled|yesno:'1,0' }}">
+    {% csrf_token %}
+    {{ form.ai_verdict }} {{ form.photo_preview }} {{ form.latitude }} {{ form.longitude }}
+
+    <!-- ===================== STEP 1: photo or video ===================== -->
+    <section data-step="photo" hidden>
+      <h1 class="page-title">Report an emergency</h1>
+      <p class="muted mt-1 mb-5">Show us what's happening. {% if ai_enabled %}We'll suggest the type of emergency for you.{% endif %}</p>
+
+      <div class="grid sm:grid-cols-2 gap-3">
+        <!-- A <label> wrapping a hidden file input: tapping the big card opens the camera / gallery -->
+        <label class="card p-6 cursor-pointer hover:border-slate-400 hover:shadow-md transition flex flex-col items-center text-center">
+          <span class="w-14 h-14 rounded-2xl bg-red-600 text-white text-2xl grid place-items-center">📷</span>
+          <span class="mt-3 text-lg font-bold">Take a photo</span>
+          <span class="text-sm muted">Opens your camera</span>
+          <!-- capture="environment" = use the back camera on phones -->
+          <input type="file" id="take-photo" accept="image/*" capture="environment" class="sr-only">
+        </label>
+        <label class="card p-6 cursor-pointer hover:border-slate-400 hover:shadow-md transition flex flex-col items-center text-center">
+          <span class="w-14 h-14 rounded-2xl bg-slate-900 text-white text-2xl grid place-items-center">⬆</span>
+          <span class="mt-3 text-lg font-bold">Upload photo or video</span>
+          <span class="text-sm muted">From your gallery</span>
+          <input type="file" id="upload-media" accept="image/*,video/*" class="sr-only">
+        </label>
+      </div>
+
+      <button type="button" id="no-photo" class="btn btn-secondary w-full mt-3">No photo? Choose the type yourself →</button>
+
+      <p class="text-xs muted mt-4 leading-relaxed">
+        🔒 {% if ai_enabled %}Your photo is checked by an AI (Claude, by Anthropic) to suggest the emergency type.
+        Videos never leave your phone: only 4 still pictures are checked.{% else %}Photo check is switched off right now, so you'll choose the type yourself.{% endif %}
+        A small copy is saved for the Control Room. It is never shown publicly.
+      </p>
+
+      <!-- Other things citizens can do -->
+      <div class="grid grid-cols-2 gap-3 mt-8">
+        <a href="{% url 'track' %}" class="card p-4 hover:border-slate-400">
+          <div class="font-bold">🔎 Track a report</div><div class="text-sm muted">Use your INC code</div></a>
+        <a href="{% url 'shelters' %}" class="card p-4 hover:border-slate-400">
+          <div class="font-bold">🏫 Shelters</div><div class="text-sm muted">Nearest safe places</div></a>
+        <a href="{% url 'safety' %}" class="card p-4 hover:border-slate-400">
+          <div class="font-bold">🛟 Safety tips</div><div class="text-sm muted">Before, during, after</div></a>
+        <a href="{% url 'alerts' %}" class="card p-4 hover:border-slate-400">
+          <div class="font-bold">📢 Alerts</div><div class="text-sm muted">Active emergencies</div></a>
+      </div>
+    </section>
+
+    <!-- ===================== STEP 1b: checking the photo ===================== -->
+    <section data-step="analyzing" hidden>
+      <div class="card p-6 text-center">
+        <div id="analyzing-thumbs" class="flex justify-center gap-2 mb-5"></div>
+        <div class="w-10 h-10 mx-auto rounded-full border-4 border-slate-200 border-t-red-600 animate-spin" aria-hidden="true"></div>
+        <h2 class="section-title mt-4" id="analyzing-title">Checking your photo…</h2>
+        <p class="muted text-sm mt-1">This usually takes a few seconds.</p>
+        <button type="button" id="skip-analysis" class="btn btn-secondary btn-sm mt-5">Skip, I'll choose the type myself</button>
+      </div>
+    </section>
+
+    <!-- ===================== STEP 2: confirm or choose the type ===================== -->
+    <section data-step="type" hidden>
+
+      <!-- The AI's suggestion (filled in by report.js) -->
+      <div id="ai-result" class="card p-5 mb-4" hidden>
+        <div class="flex gap-4">
+          <img id="ai-thumb" alt="Your photo" class="w-20 h-20 rounded-xl object-cover bg-slate-100 shrink-0">
+          <div class="min-w-0">
+            <div class="eyebrow">🤖 AI suggestion · may be wrong</div>
+            <div class="text-2xl font-extrabold mt-1"><span id="ai-icon"></span> <span id="ai-category"></span></div>
+            <span id="ai-confidence" class="inline-block mt-1 px-2 py-0.5 rounded-full text-xs font-bold"></span>
+          </div>
+        </div>
+        <p id="ai-description" class="text-slate-700 mt-3"></p>
+        <p id="ai-rejected" class="mt-3 text-sm font-semibold text-amber-700" hidden>✗ You said this is wrong. Choose the right type below.</p>
+        <div id="ai-buttons">
+          <p class="font-semibold mt-4 mb-2">Is this right?</p>
+          <div class="grid grid-cols-2 gap-3">
+            <button type="button" id="ai-agree" class="btn btn-primary">✓ Yes, that's right</button>
+            <button type="button" id="ai-disagree" class="btn btn-secondary">✗ No, wrong hazard</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Shown when the photo could not be checked -->
+      <div id="ai-message" class="rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 px-4 py-3 mb-4" hidden></div>
+
+      <!-- Choose the type yourself (also used to correct the AI) -->
+      <div id="type-chooser" class="card p-5" hidden>
+        <h2 id="type-title" class="section-title mb-3">What kind of emergency is it?</h2>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          {% for value, icon in categories %}
+            <!-- has-[:checked]: the chip turns dark when its radio button is selected -->
+            <label class="flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-3 cursor-pointer font-semibold
+                          hover:border-slate-500 has-[:checked]:bg-slate-900 has-[:checked]:border-slate-900 has-[:checked]:text-white">
+              <input type="radio" name="category" value="{{ value }}" data-icon="{{ icon }}" class="sr-only"
+                     {% if form.category.value == value %}checked{% endif %}>
+              <span class="text-xl">{{ icon }}</span><span class="text-sm leading-tight">{{ value }}</span>
+            </label>
+          {% endfor %}
+        </div>
+        <p id="type-error" class="errorlist" hidden>Please choose the type of emergency.</p>
+        {% for error in form.category.errors %}<p class="errorlist">{{ error }}</p>{% endfor %}
+
+        <!-- Only when the citizen said the AI was wrong -->
+        <div id="wrong-note" class="mt-4" hidden>
+          <label for="id_citizen_note" class="label">What's wrong? Tell us in one line</label>
+          <input type="text" name="citizen_note" id="id_citizen_note" maxlength="140" class="input"
+                 value="{{ form.citizen_note.value|default:'' }}" placeholder="e.g. It's a burst water pipe, not a flood">
+          <p class="text-xs muted mt-1"><span id="note-count">0</span>/140 · optional</p>
+        </div>
+
+        <button type="button" id="type-continue" class="btn btn-primary w-full mt-5">Continue →</button>
+      </div>
+      <button type="button" id="back-to-photo" class="btn btn-secondary btn-sm mt-3">← Use a different photo</button>
+    </section>
+
+    <!-- ===================== STEP 3: location and details ===================== -->
+    <section data-step="details" hidden>
+      {% if form.errors %}
+        <div class="rounded-2xl bg-red-50 border border-red-200 text-red-800 px-4 py-3 mb-4">
+          <strong>Please check:</strong>
+          {% for field, errors in form.errors.items %}{% for error in errors %}<div>• {{ error }}</div>{% endfor %}{% endfor %}
+        </div>
+      {% endif %}
+
+      <!-- Summary of the chosen type, with a way to go back -->
+      <div class="card p-4 flex items-center gap-3 mb-4">
+        <img id="summary-thumb" alt="" class="w-12 h-12 rounded-lg object-cover bg-slate-100" hidden>
+        <span id="summary-icon" class="text-3xl"></span>
+        <div class="flex-1 min-w-0">
+          <div class="eyebrow">Emergency type</div>
+          <div id="summary-category" class="font-bold text-lg truncate"></div>
+        </div>
+        <button type="button" id="change-type" class="btn btn-secondary btn-sm">Change</button>
+      </div>
+
+      <div class="card p-5 mb-4">
+        <h2 class="section-title">Where is it?</h2>
+        <div class="flex flex-wrap items-center gap-3 mt-3 mb-3">
+          <button type="button" id="use-location" class="btn btn-primary btn-sm">📍 Use my location</button>
+          <span id="location-status" class="text-sm muted">Or tap the map to place the pin.</span>
+        </div>
+        <div id="map" class="map h-64"></div>
+        <div class="mt-4">
+          <label for="{{ form.location_text.id_for_label }}" class="label">{{ form.location_text.label }} *</label>
+          {{ form.location_text }}
+          {% for error in form.location_text.errors %}<p class="errorlist">{{ error }}</p>{% endfor %}
+        </div>
+      </div>
+
+      <div class="card p-5 mb-5">
+        <label for="{{ form.description.id_for_label }}" class="section-title block mb-2">Anything else we should know? <span class="text-sm font-normal muted">optional</span></label>
+        {{ form.description }}
+
+        <!-- Extra fields, folded away so the form stays short -->
+        <details class="mt-4 group">
+          <summary class="cursor-pointer font-semibold text-slate-700 list-none flex items-center gap-2">
+            <span class="transition group-open:rotate-90">›</span> More details (optional)
+          </summary>
+          <div class="grid sm:grid-cols-2 gap-4 mt-4">
+            <div>
+              <label for="{{ form.severity.id_for_label }}" class="label">How serious is it?</label>
+              {{ form.severity }}
+              <p class="text-xs muted mt-1">Suggested from your description. You can change it.</p>
+            </div>
+            <div>
+              <label for="{{ form.people_affected.id_for_label }}" class="label">{{ form.people_affected.label }}</label>
+              {{ form.people_affected }}
+            </div>
+            <div>
+              <label for="{{ form.reporter_name.id_for_label }}" class="label">{{ form.reporter_name.label }}</label>
+              {{ form.reporter_name }}
+            </div>
+            <div>
+              <label for="{{ form.reporter_phone.id_for_label }}" class="label">{{ form.reporter_phone.label }}</label>
+              {{ form.reporter_phone }}
+            </div>
+          </div>
+          <p class="text-xs muted mt-2">🔒 Your name and phone are only seen by the Control Room, never shown publicly.</p>
+        </details>
+      </div>
+
+      <button type="submit" id="send-report" class="btn btn-danger w-full text-lg py-4">🚨 Send report</button>
+      <p class="text-xs muted text-center mt-3">This app does not contact emergency services directly. If a life is in danger, call 112.</p>
+    </section>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'emergency/report.js' %}"></script>
 {% endblock %}

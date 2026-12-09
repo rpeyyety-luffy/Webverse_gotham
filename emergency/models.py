@@ -78,6 +78,16 @@ class Incident(models.Model):
     # If this report looks like a repeat of an earlier one, point to that one (never delete it)
     duplicate_of = models.ForeignKey('self', null=True, blank=True, on_delete=models.SET_NULL,
                                      related_name='duplicates')
+    # What the AI Hazard Analyzer said about the citizen's photo (empty if no photo was analysed)
+    ai_category = models.CharField(max_length=30, blank=True)
+    ai_confidence = models.PositiveSmallIntegerField(null=True, blank=True)  # 0–100 (%)
+    ai_summary = models.CharField(max_length=300, blank=True)
+    # True when the citizen pressed "Wrong hazard", plus their one-line explanation
+    citizen_disagreed = models.BooleanField(default=False)
+    citizen_note = models.CharField(max_length=140, blank=True)
+    # A small JPEG of the photo, stored as text ("data:image/jpeg;base64,..."),
+    # because the live site (Vercel) cannot keep uploaded files
+    photo_preview = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)  # set once, when created
     updated_at = models.DateTimeField(auto_now=True)      # set every time it is saved
 

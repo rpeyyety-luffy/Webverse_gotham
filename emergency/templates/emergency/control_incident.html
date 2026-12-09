@@ -3,61 +3,91 @@
 {% block title %}{{ incident.code }} – Control Room{% endblock %}
 
 {% block content %}
-<a href="{% url 'control_dashboard' %}" class="text-slate-400 hover:text-white text-sm">← Back to dashboard</a>
+<a href="{% url 'control_dashboard' %}" class="text-sm muted hover:text-slate-900">← Back to dashboard</a>
 
 <!-- Header -->
 <section class="mt-2 flex flex-wrap items-center gap-3">
-  <h1 class="text-3xl font-extrabold text-yellow-400">{{ incident.code }}</h1>
+  <h1 class="text-3xl font-black tracking-wide">{{ incident.code }}</h1>
   {% include "emergency/badge.html" with value=incident.severity %}
   {% include "emergency/badge.html" with value=incident.status %}
-  {% if incident.is_verified %}<span class="text-green-400 text-sm">✔ Verified</span>
-  {% else %}<span class="text-yellow-400 text-sm">Not verified</span>{% endif %}
+  {% if incident.is_verified %}<span class="text-green-700 text-sm font-semibold">✔ Verified</span>
+  {% else %}<span class="text-amber-700 text-sm font-semibold">Not verified</span>{% endif %}
 </section>
 
-<div class="grid lg:grid-cols-2 gap-6 mt-4">
+<div class="grid lg:grid-cols-2 gap-6 mt-5">
 
   <!-- ===== LEFT: details ===== -->
   <div class="grid gap-4 content-start">
-    <section class="bg-blue-950 border border-blue-800 rounded-xl p-4 grid gap-1">
-      <div><span class="text-slate-400">Type:</span> {{ incident.category }}</div>
-      <div><span class="text-slate-400">Location:</span> {{ incident.location_text }}
-        <span class="text-slate-500 text-sm">({{ incident.latitude|floatformat:4 }}, {{ incident.longitude|floatformat:4 }})</span></div>
-      <div><span class="text-slate-400">People affected:</span> {{ incident.people_affected|default:"not given" }}</div>
-      <div><span class="text-slate-400">Reported:</span> {{ incident.created_at|date:"d M Y, H:i" }}</div>
-      <p class="mt-2 text-slate-200">{{ incident.description }}</p>
+    <section class="card p-5">
+      <dl class="grid sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
+        <div><dt class="eyebrow">Type</dt><dd class="font-semibold mt-0.5">{{ incident.category }}</dd></div>
+        <div><dt class="eyebrow">People affected</dt><dd class="font-semibold mt-0.5">{{ incident.people_affected|default:"not given" }}</dd></div>
+        <div><dt class="eyebrow">Location</dt><dd class="font-semibold mt-0.5">{{ incident.location_text }}
+          <span class="block font-normal muted">{{ incident.latitude|floatformat:4 }}, {{ incident.longitude|floatformat:4 }}</span></dd></div>
+        <div><dt class="eyebrow">Reported</dt><dd class="font-semibold mt-0.5">{{ incident.created_at|date:"d M Y, H:i" }}</dd></div>
+      </dl>
+      <p class="mt-4 text-slate-700">{{ incident.description }}</p>
       {% if incident.photo %}
         <a href="{{ incident.photo.url }}" target="_blank">
-          <img src="{{ incident.photo.url }}" alt="Photo from reporter" class="mt-3 rounded-lg max-h-64">
+          <img src="{{ incident.photo.url }}" alt="Photo from reporter" class="mt-3 rounded-xl max-h-64">
         </a>
       {% endif %}
     </section>
 
+    <!-- What the AI saw, and whether the citizen agreed -->
+    <section class="card p-5">
+      <h2 class="font-bold">📷 Photo &amp; AI check</h2>
+      {% if incident.photo_preview %}
+        <img src="{{ incident.photo_preview }}" alt="Photo from reporter" class="mt-3 rounded-xl max-h-72 border border-slate-200">
+      {% elif not incident.ai_category %}
+        <p class="text-sm muted mt-1">No photo was sent.</p>
+      {% endif %}
+
+      {% if incident.ai_category %}
+        <div class="mt-3 rounded-xl bg-slate-50 border border-slate-200 p-3 text-sm">
+          <div>🤖 <strong>AI said: {{ incident.ai_category }}</strong> ({{ incident.ai_confidence }}% confident)</div>
+          {% if incident.ai_summary %}<div class="muted mt-1">"{{ incident.ai_summary }}"</div>{% endif %}
+        </div>
+        {% if incident.citizen_disagreed %}
+          <div class="mt-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 p-3 text-sm">
+            ✗ <strong>Citizen says the AI was wrong</strong> and chose <strong>{{ incident.category }}</strong>.
+            {% if incident.citizen_note %}<div class="mt-1">Their note: "{{ incident.citizen_note }}"</div>{% endif %}
+          </div>
+        {% else %}
+          <div class="mt-2 text-sm text-green-700 font-semibold">✓ Citizen confirmed the AI's suggestion.</div>
+        {% endif %}
+        <p class="text-xs muted mt-2">AI suggestions can be wrong. Always verify before sending help.</p>
+      {% elif incident.photo_preview %}
+        <p class="text-sm muted mt-2">The photo was not checked by the AI (switched off or failed). The citizen chose the type.</p>
+      {% endif %}
+    </section>
+
     <!-- Private info: this page is Control Room only -->
-    <section class="bg-slate-900 border border-yellow-700 rounded-xl p-4">
-      <h2 class="font-bold text-yellow-400">🔒 Reporter (private – Control Room only)</h2>
-      <div class="mt-1">Name: {{ incident.reporter_name|default:"not given" }}</div>
-      <div>Phone: {% if incident.reporter_phone %}<a href="tel:{{ incident.reporter_phone }}" class="text-blue-400 underline">{{ incident.reporter_phone }}</a>{% else %}not given{% endif %}</div>
+    <section class="card p-5 border-amber-300">
+      <h2 class="font-bold text-amber-800">🔒 Reporter (private – Control Room only)</h2>
+      <div class="mt-1 text-sm">Name: {{ incident.reporter_name|default:"not given" }}</div>
+      <div class="text-sm">Phone: {% if incident.reporter_phone %}<a href="tel:{{ incident.reporter_phone }}" class="link">{{ incident.reporter_phone }}</a>{% else %}not given{% endif %}</div>
     </section>
 
     <!-- Possible duplicates -->
-    <section class="bg-slate-900 border border-slate-700 rounded-xl p-4">
+    <section class="card p-5">
       <h2 class="font-bold">⚠️ Possible duplicates</h2>
       {% if incident.duplicate_of %}
         <p class="text-sm mt-1">Flagged on arrival as a possible duplicate of
-          <a href="{% url 'control_incident' incident.duplicate_of.code %}" class="text-blue-400 underline">{{ incident.duplicate_of.code }}</a>.</p>
+          <a href="{% url 'control_incident' incident.duplicate_of.code %}" class="link">{{ incident.duplicate_of.code }}</a>.</p>
       {% endif %}
       <ul class="mt-2 text-sm grid gap-1">
         {% for other in duplicates %}
-          <li><a href="{% url 'control_incident' other.code %}" class="text-blue-400 underline">{{ other.code }}</a>
+          <li><a href="{% url 'control_incident' other.code %}" class="link">{{ other.code }}</a>
             – {{ other.location_text }} · {{ other.status }} · {{ other.created_at|date:"H:i" }}</li>
         {% empty %}
-          <li class="text-slate-400">None found (same type, within 0.5 km, within 60 min).</li>
+          <li class="muted">None found (same type, within 0.5 km, within 60 min).</li>
         {% endfor %}
       </ul>
     </section>
 
-    <section>
-      <h2 class="text-xl font-bold mb-3">Timeline</h2>
+    <section class="card p-5">
+      <h2 class="font-bold mb-4">Timeline</h2>
       {% include "emergency/timeline.html" with incident=incident show_by=True %}
     </section>
   </div>
@@ -70,65 +100,65 @@
         {% if not incident.is_verified %}
           <form method="post" action="{% url 'control_verify' incident.code %}" class="flex-1">
             {% csrf_token %}
-            <button class="w-full bg-green-600 hover:bg-green-700 font-bold py-3 rounded-xl">✔ Verify</button>
+            <button class="btn btn-success w-full">✔ Verify</button>
           </form>
         {% endif %}
         <form method="post" action="{% url 'control_false_alarm' incident.code %}" class="flex-1"
               onsubmit="return confirm('Mark {{ incident.code }} as a false alarm?');">
           {% csrf_token %}
-          <button class="w-full bg-slate-700 hover:bg-slate-600 font-bold py-3 rounded-xl">✖ False alarm</button>
+          <button class="btn btn-secondary w-full">✖ False alarm</button>
         </form>
       </section>
     {% endif %}
 
     <!-- Severity / status / note -->
-    <section class="bg-slate-900 border border-slate-700 rounded-xl p-4">
-      <h2 class="font-bold mb-2">Update incident</h2>
-      <form method="post" action="{% url 'control_update' incident.code %}" class="grid gap-2">
+    <section class="card p-5">
+      <h2 class="font-bold mb-3">Update incident</h2>
+      <form method="post" action="{% url 'control_update' incident.code %}" class="grid gap-3">
         {% csrf_token %}
-        <div class="grid grid-cols-2 gap-2">
-          <label class="text-sm text-slate-400">Severity {{ status_form.severity }}</label>
-          <label class="text-sm text-slate-400">Status {{ status_form.status }}</label>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label for="{{ status_form.severity.id_for_label }}" class="label">Severity</label>{{ status_form.severity }}</div>
+          <div><label for="{{ status_form.status.id_for_label }}" class="label">Status</label>{{ status_form.status }}</div>
         </div>
         {{ status_form.note }}
-        <button class="bg-blue-600 hover:bg-blue-700 font-bold py-2 rounded-lg">Save</button>
+        <button class="btn btn-primary">Save</button>
       </form>
     </section>
 
     <!-- Suggested resources -->
     {% if not is_closed %}
-      <section class="bg-slate-900 border border-slate-700 rounded-xl p-4">
+      <section class="card p-5">
         <h2 class="font-bold">🚑 Suggested resources</h2>
-        <p class="text-slate-400 text-xs mb-2">Available, right type, nearest first. ETA is approx. (straight line at 30 km/h).</p>
+        <p class="text-xs muted mb-3">Available, right type, nearest first. ETA is approx. (straight line at 30 km/h).</p>
         <ul class="grid gap-2">
           {% for s in suggestions %}
-            <li class="flex items-center gap-3 bg-slate-950 rounded-lg px-3 py-2">
+            <li class="flex items-center gap-3 rounded-xl bg-slate-50 border border-slate-200 px-3 py-2">
               <div class="flex-1">
-                <div class="font-bold">{{ s.resource.code }} <span class="font-normal text-slate-400">· {{ s.resource.kind }}</span></div>
-                <div class="text-sm text-slate-400">{{ s.resource.station_name }} · {{ s.distance_km }} km · approx. {{ s.eta_minutes }} min</div>
+                <div class="font-bold">{{ s.resource.code }} <span class="font-normal muted">· {{ s.resource.kind }}</span></div>
+                <div class="text-sm muted">{{ s.resource.station_name }} · {{ s.distance_km }} km · approx. {{ s.eta_minutes }} min</div>
               </div>
               <form method="post" action="{% url 'control_assign' incident.code %}">
                 {% csrf_token %}
                 <input type="hidden" name="resource" value="{{ s.resource.pk }}">
-                <button class="bg-red-600 hover:bg-red-700 font-bold px-4 py-2 rounded-lg">Assign</button>
+                <button class="btn btn-danger btn-sm">Assign</button>
               </form>
             </li>
           {% empty %}
-            <li class="text-slate-400 text-sm">No suitable resource is available right now.</li>
+            <li class="muted text-sm">No suitable resource is available right now.</li>
           {% endfor %}
         </ul>
       </section>
     {% endif %}
 
     <!-- Current assignments -->
-    <section class="bg-slate-900 border border-slate-700 rounded-xl p-4">
+    <section class="card p-5">
       <h2 class="font-bold mb-2">Assigned resources</h2>
-      <ul class="grid gap-1 text-sm">
+      <ul class="grid gap-1.5 text-sm">
         {% for a in incident.assignments.all %}
           <li>{{ a.resource.code }} ({{ a.resource.kind }}) – {% include "emergency/badge.html" with value=a.status %}
-            <span class="text-slate-500">by {{ a.assigned_by.username|default:"—" }} at {{ a.assigned_at|date:"H:i" }}</span></li>
+            <span class="muted">by {{ a.assigned_by.username|default:"—" }} at {{ a.assigned_at|date:"H:i" }}</span></li>
         {% empty %}
-          <li class="text-slate-400">None yet.</li>
+          <li class="muted">None yet.</li>
         {% endfor %}
       </ul>
     </section>

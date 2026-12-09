@@ -9,99 +9,98 @@
 {% endblock %}
 
 {% block content %}
-<div class="flex flex-wrap items-center gap-3 mb-4">
-  <h1 class="text-2xl font-extrabold">Control Room</h1>
-  <a href="{% url 'control_resources' %}" class="bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg text-sm">🚑 Manage resources</a>
+<div class="flex flex-wrap items-center gap-3 mb-5">
+  <h1 class="page-title">Control Room</h1>
+  <a href="{% url 'control_resources' %}" class="btn btn-secondary btn-sm">🚑 Manage resources</a>
   <!-- Browsers only allow sound after a click, so alerts start OFF -->
-  <button type="button" id="sound-toggle" class="ml-auto bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg text-sm">
-    🔇 Sound off — click to enable
-  </button>
+  <button type="button" id="sound-toggle" class="ml-auto btn btn-secondary btn-sm">🔇 Sound off — click to enable</button>
 </div>
 
 <!-- Shown by app.js when a new incident arrives -->
-<a id="new-incident-banner" href="#" class="hidden block mb-4 bg-yellow-400 text-slate-900 font-bold rounded-lg px-4 py-3"></a>
+<a id="new-incident-banner" href="#" class="hidden block mb-4 rounded-xl bg-yellow-300 text-yellow-950 font-bold px-4 py-3 shadow-sm"></a>
 
 <!-- Stat cards: app.js updates the numbers every 5 seconds -->
-<section class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-  <div class="bg-blue-950 border border-blue-800 rounded-xl p-4">
-    <div class="text-slate-400 text-sm">Active incidents</div>
-    <div id="stat-active" class="text-3xl font-extrabold">{{ stats.active }}</div>
+<section class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
+  <div class="card p-4">
+    <div class="eyebrow">Active incidents</div>
+    <div id="stat-active" class="text-3xl font-black mt-1">{{ stats.active }}</div>
   </div>
-  <div class="bg-blue-950 border border-red-700 rounded-xl p-4">
-    <div class="text-slate-400 text-sm">Critical</div>
-    <div id="stat-critical" class="text-3xl font-extrabold text-red-500">{{ stats.critical }}</div>
+  <div class="card p-4 border-l-4 border-l-red-600">
+    <div class="eyebrow">Critical</div>
+    <div id="stat-critical" class="text-3xl font-black mt-1 text-red-600">{{ stats.critical }}</div>
   </div>
-  <div class="bg-blue-950 border border-green-700 rounded-xl p-4">
-    <div class="text-slate-400 text-sm">Available ambulances</div>
-    <div id="stat-ambulances" class="text-3xl font-extrabold text-green-500">{{ stats.ambulances }}</div>
+  <div class="card p-4 border-l-4 border-l-green-600">
+    <div class="eyebrow">Available ambulances</div>
+    <div id="stat-ambulances" class="text-3xl font-black mt-1 text-green-700">{{ stats.ambulances }}</div>
   </div>
-  <div class="bg-blue-950 border border-green-700 rounded-xl p-4">
-    <div class="text-slate-400 text-sm">Available fire trucks</div>
-    <div id="stat-fire_trucks" class="text-3xl font-extrabold text-green-500">{{ stats.fire_trucks }}</div>
+  <div class="card p-4 border-l-4 border-l-green-600">
+    <div class="eyebrow">Available fire trucks</div>
+    <div id="stat-fire_trucks" class="text-3xl font-black mt-1 text-green-700">{{ stats.fire_trucks }}</div>
   </div>
 </section>
 
 <!-- Live map. data-live-url tells app.js where to fetch the data from -->
-<div id="control-map" data-live-url="{% url 'api_live' %}" class="h-96 rounded-xl border border-slate-700 relative z-0"></div>
-<div class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-400 mt-2">
-  <span><span class="text-red-500">●</span> Critical</span>
+<div id="control-map" data-live-url="{% url 'api_live' %}" class="map h-96"></div>
+<div class="flex flex-wrap gap-x-4 gap-y-1 text-sm muted mt-2">
+  <span><span class="text-red-600">●</span> Critical</span>
   <span><span class="text-orange-500">●</span> High</span>
-  <span><span class="text-yellow-400">●</span> Medium</span>
-  <span><span class="text-green-500">●</span> Low</span>
+  <span><span class="text-yellow-500">●</span> Medium</span>
+  <span><span class="text-green-600">●</span> Low</span>
   <span>🚑 🚒 🛟 🚓 🚤 Resources (faded = busy)</span>
   <span>🏫 Shelters</span>
   <span id="live-status" class="ml-auto">Loading live data…</span>
 </div>
 
 <!-- Incident list with filters (plain GET form: the choices go into the URL) -->
-<h2 class="text-xl font-bold mt-6 mb-3">Incidents</h2>
+<h2 class="section-title mt-8 mb-3">Incidents</h2>
 <form method="get" class="flex flex-wrap gap-2 mb-3">
-  <select name="status" class="rounded-lg bg-slate-900 border border-slate-700 px-3 py-2">
+  <select name="status" class="input w-auto" aria-label="Status">
     <option value="">All statuses</option>
     {% for value, label in status_choices %}
       <option value="{{ value }}" {% if value == filters.status %}selected{% endif %}>{{ label }}</option>
     {% endfor %}
   </select>
-  <select name="category" class="rounded-lg bg-slate-900 border border-slate-700 px-3 py-2">
+  <select name="category" class="input w-auto" aria-label="Category">
     <option value="">All categories</option>
     {% for value, label in category_choices %}
       <option value="{{ value }}" {% if value == filters.category %}selected{% endif %}>{{ label }}</option>
     {% endfor %}
   </select>
-  <select name="severity" class="rounded-lg bg-slate-900 border border-slate-700 px-3 py-2">
+  <select name="severity" class="input w-auto" aria-label="Severity">
     <option value="">All severities</option>
     {% for value, label in severity_choices %}
       <option value="{{ value }}" {% if value == filters.severity %}selected{% endif %}>{{ label }}</option>
     {% endfor %}
   </select>
-  <button type="submit" class="bg-blue-600 hover:bg-blue-700 font-bold px-4 py-2 rounded-lg">Filter</button>
-  <a href="{% url 'control_dashboard' %}" class="px-4 py-2 text-slate-400 hover:text-white">Clear</a>
+  <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+  <a href="{% url 'control_dashboard' %}" class="btn btn-sm text-slate-500 hover:text-slate-900">Clear</a>
 </form>
 
-<div class="overflow-x-auto">
+<div class="card overflow-x-auto">
   <table class="w-full text-left">
-    <thead class="text-slate-400 text-sm border-b border-slate-700">
+    <thead class="eyebrow border-b border-slate-200 bg-slate-50">
       <!-- On phones: category moves under the code, and Location / Reported are hidden (see the incident page) -->
-      <tr><th class="py-2 pr-3">Code</th><th class="pr-3 hidden sm:table-cell">Category</th><th class="pr-3">Severity</th>
-          <th class="pr-3">Status</th><th class="pr-3 hidden md:table-cell">Location</th><th class="hidden md:table-cell">Reported</th></tr>
+      <tr><th class="py-3 px-4">Code</th><th class="pr-3 hidden sm:table-cell">Category</th><th class="pr-3">Severity</th>
+          <th class="pr-3">Status</th><th class="pr-3 hidden md:table-cell">Location</th><th class="pr-4 hidden md:table-cell">Reported</th></tr>
     </thead>
-    <tbody>
+    <tbody class="divide-y divide-slate-100">
       {% for incident in incidents %}
-        <tr class="border-b border-slate-800 hover:bg-slate-900">
-          <td class="py-2 pr-3 whitespace-nowrap">
-            <a href="{% url 'control_incident' incident.code %}" class="font-bold text-blue-400 hover:underline">{{ incident.code }}</a>
+        <tr class="hover:bg-slate-50">
+          <td class="py-3 px-4">
+            <a href="{% url 'control_incident' incident.code %}" class="font-bold text-blue-700 hover:underline whitespace-nowrap">{{ incident.code }}</a>
             {% if incident.duplicate_of %}<span title="Possible duplicate of {{ incident.duplicate_of.code }}">⚠️</span>{% endif %}
-            {% if not incident.is_verified and incident.status == 'Reported' %}<span class="text-xs text-yellow-400">NEW</span>{% endif %}
-            <div class="sm:hidden text-sm text-slate-400">{{ incident.category }}</div>
+            {% if incident.citizen_disagreed %}<span title="Citizen said the AI's hazard was wrong" class="text-xs font-bold text-amber-700">AI✗</span>{% endif %}
+            {% if not incident.is_verified and incident.status == 'Reported' %}<span class="text-xs font-bold text-red-600">NEW</span>{% endif %}
+            <div class="sm:hidden text-sm muted">{{ incident.category }}</div>
           </td>
           <td class="pr-3 hidden sm:table-cell">{{ incident.category }}</td>
           <td class="pr-3">{% include "emergency/badge.html" with value=incident.severity %}</td>
           <td class="pr-3">{% include "emergency/badge.html" with value=incident.status %}</td>
-          <td class="pr-3 text-slate-300 hidden md:table-cell">{{ incident.location_text }}</td>
-          <td class="text-slate-400 text-sm hidden md:table-cell">{{ incident.created_at|date:"d M, H:i" }}</td>
+          <td class="pr-3 text-slate-600 hidden md:table-cell">{{ incident.location_text }}</td>
+          <td class="pr-4 text-sm muted hidden md:table-cell whitespace-nowrap">{{ incident.created_at|date:"d M, H:i" }}</td>
         </tr>
       {% empty %}
-        <tr><td colspan="6" class="py-6 text-center text-slate-400">No incidents match these filters.</td></tr>
+        <tr><td colspan="6" class="py-8 text-center muted">No incidents match these filters.</td></tr>
       {% endfor %}
     </tbody>
   </table>

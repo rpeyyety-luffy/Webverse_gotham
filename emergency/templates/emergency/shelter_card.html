@@ -3,32 +3,34 @@
   distance_km is optional.
 {% endcomment %}
 {% with percent=shelter.occupancy_percent %}
-<div class="bg-slate-900 border border-slate-700 rounded-xl p-4 {% if not shelter.is_open %}opacity-60{% endif %}">
-  <div class="flex flex-wrap items-center gap-2">
-    <h3 class="font-bold text-lg">🏫 {{ shelter.name }}</h3>
-    {% if shelter.is_open %}
-      <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-green-600">Open</span>
-    {% else %}
-      <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-600">Closed</span>
-    {% endif %}
-    {% if distance_km is not None %}<span class="ml-auto text-blue-400 font-semibold">{{ distance_km }} km</span>{% endif %}
+<div class="card p-5 {% if not shelter.is_open %}opacity-60{% endif %}">
+  <div class="flex items-start gap-2">
+    <h3 class="font-bold text-lg leading-snug flex-1">🏫 {{ shelter.name }}</h3>
+    {% if distance_km is not None %}<span class="text-blue-700 font-bold whitespace-nowrap">{{ distance_km }} km</span>{% endif %}
   </div>
-  <div class="text-slate-400 text-sm mt-1">{{ shelter.address }}</div>
+  <div class="flex flex-wrap items-center gap-2 mt-1">
+    {% if shelter.is_open %}
+      <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-green-100 text-green-800">Open</span>
+    {% else %}
+      <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-slate-200 text-slate-700">Closed</span>
+    {% endif %}
+    <span class="text-sm muted">{{ shelter.address }}</span>
+  </div>
 
   <!-- Capacity bar: green < 70%, yellow < 90%, red when nearly full -->
-  <div class="mt-3">
+  <div class="mt-4">
     <div class="flex justify-between text-sm">
-      <span>Capacity</span><span>{{ shelter.current_occupancy }} / {{ shelter.capacity }} people</span>
+      <span class="font-semibold">Capacity</span><span class="muted">{{ shelter.current_occupancy }} / {{ shelter.capacity }} people</span>
     </div>
-    <div class="h-2.5 bg-slate-700 rounded-full mt-1 overflow-hidden">
+    <div class="h-2 bg-slate-100 rounded-full mt-1.5 overflow-hidden">
       <div class="h-full rounded-full
         {% if percent >= 90 %}bg-red-600{% elif percent >= 70 %}bg-yellow-400{% else %}bg-green-500{% endif %}"
         style="width: {{ percent }}%"></div>
     </div>
   </div>
 
-  <div class="text-sm mt-3"><span class="text-slate-400">Facilities:</span> {{ shelter.facilities }}</div>
-  <div class="text-sm mt-1"><span class="text-slate-400">Contact:</span>
-    <a href="tel:{{ shelter.contact }}" class="text-blue-400 underline">{{ shelter.contact }}</a></div>
+  <div class="text-sm mt-4"><span class="muted">Facilities:</span> {{ shelter.facilities }}</div>
+  <div class="text-sm mt-1"><span class="muted">Contact:</span>
+    <a href="tel:{{ shelter.contact }}" class="link">{{ shelter.contact }}</a></div>
 </div>
 {% endwith %}

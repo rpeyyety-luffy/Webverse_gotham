@@ -17,7 +17,8 @@ WEBVERSE has **3 kinds of users**:
 **The story of one emergency:**
 
 ```
-1. Citizen fills the report form            → Incident saved as "Reported", gets a code (INC-0012)
+1. Citizen sends a photo/video → the AI suggests the hazard → citizen confirms or corrects it,
+   sets the location and sends               → Incident saved as "Reported", gets a code (INC-0012)
 2. Control Room dashboard checks every 5 s  → sees the new incident → beep + voice alert
 3. Control Room clicks "Verify"              → status "Verified"
 4. Control Room clicks "Assign" on the
@@ -36,7 +37,7 @@ reloads every 10 seconds, so they watch these steps appear live. The track page 
 
 | Feature | Pages |
 |---|---|
-| 1. Reporting & tracking | `/report/`, `/track/`, `/control/` dashboard + incident page |
+| 1. Reporting & tracking | `/` (report steps + AI photo check), `/track/`, `/control/` dashboard + incident page |
 | 2. Resource allocation | Suggested resources + Assign button, `/control/resources/`, `/responder/` |
 | 3. Evacuation & safety | `/shelters/`, `/safety/`, `/alerts/`, and the bottom of the track page |
 
@@ -48,8 +49,10 @@ reloads every 10 seconds, so they watch these steps appear live. The track page 
 | `emergency/forms.py` | Checks what people type |
 | `emergency/views.py` | One function per page/button |
 | `emergency/utils.py` | All the "thinking": distances, ETA, severity, duplicates, suggestions |
+| `emergency/hazard_ai.py` | The AI Hazard Analyzer: one Claude call that names the hazard in a photo |
 | `emergency/templates/emergency/` | The HTML pages |
 | `emergency/static/emergency/app.js` | Dashboard JavaScript (live map, beep, voice) |
+| `emergency/static/emergency/report.js` | Home page JavaScript: report steps, shrinking photos, video frames, map pin |
 | `emergency/management/commands/seed_demo.py` | Loads the fake Pune demo data |
 
 ---
@@ -63,7 +66,10 @@ Think of each model as **one sheet in Excel**. Each field is a **column**.
 - `category` – Fire, Flood, Medical… (fixed list, so no typos)
 - `description`, `severity` (Low / Medium / High / Critical)
 - `latitude`, `longitude` – the map pin. `location_text` – what the citizen typed, e.g. "Near Kothrud Depot".
-- `photo`, `people_affected` – optional
+- `people_affected` – optional (`photo` is an old field from before the AI check; new reports use `photo_preview`)
+- `photo_preview` – a small copy of the citizen's photo, stored as text (`data:image/jpeg;base64,...`), because the live site can't keep files
+- `ai_category`, `ai_confidence`, `ai_summary` – what the AI said about the photo (empty if there was no AI check)
+- `citizen_disagreed`, `citizen_note` – the citizen pressed "No, wrong hazard", plus their one-line explanation
 - `reporter_name`, `reporter_phone` – optional and **private** (only the Control Room sees them)
 - `status` – Reported → Verified → Resource Assigned → En route → Arrived → Resolved (or False alarm)
 - `is_verified` – has the Control Room checked it?
@@ -106,8 +112,10 @@ then redirect back.
 ### Citizen pages (no login)
 | View | Address | What it does |
 |---|---|---|
-| `home` | `/` | Big category buttons and Call 112 |
-| `report` | `/report/` | Shows the form. On submit: fills severity if "Auto-detect", saves, checks for duplicates, adds the first timeline row, goes to the success page |
+| `home` | `/` | The report steps (photo → type → location). On submit: copies the AI result from the session, fills description/severity if empty, saves, checks for duplicates, adds the first timeline row, goes to the success page |
+| `add_ai_result` | helper | Copies the AI answer and the citizen's verdict ("agree"/"disagree") onto the new incident |
+| `report` | `/report/` | Old address: redirects to `/` (keeps `?category=Fire`) |
+| `analyze_api` | `/api/analyze/` | Receives up to 4 small JPEGs, asks the AI, returns the suggestion as JSON, and remembers it in the session. Max 10 per visitor per hour |
 | `report_done` | `/report/<code>/done/` | Shows the incident code in big letters |
 | `track` | `/track/<code>/` | Timeline, help on the way + approx ETA, 3 nearest shelters, safety tips. Never shows names or phones |
 | `severity_api` | `/api/severity/` | Gives the form's JavaScript a suggested severity while the citizen types |
@@ -164,9 +172,27 @@ All the "thinking" is in `emergency/utils.py` as plain functions, so we can test
 | `nearest_shelters(lat, lon, category)` | Open + suitable for this type, nearest first (top 3) | Fire near Paud Phata → **Kothrud School 0.5 km**, Shivajinagar Hall 4.4 km, Swargate Stadium 5.5 km |
 | `responder_update(assignment, new_status, user)` | Moves **one** vehicle's job forward; the incident only moves forward, never back; **Resolved only when the last vehicle completes** | Fire truck + ambulance on one fire: ambulance completes → "1 unit(s) still on site"; truck completes → **Resolved** |
 
+### The AI Hazard Analyzer (`hazard_ai.py`)
+
+| Function | What it does | Example |
+|---|---|---|
+| `ai_is_enabled()` | True if `ANTHROPIC_API_KEY` is set | No key → the page says "Photo check is switched off" |
+| `analyze_hazard(images)` | Sends the pictures + instructions to Claude (`claude-opus-5-5`) and asks for `{category, confidence, description}`. Returns `None` if anything fails | Photo of a burning shop → `{'category': 'Fire', 'confidence': 93, 'description': 'Flames from the upper floor of a shop.'}` |
+| `check_ai_answer(data)` | Makes the answer safe: unknown category → Other, confidence kept 0–100, description cut to 200 characters | `{'category': 'Volcano', 'confidence': 250}` → `{'category': 'Other', 'confidence': 100, ...}` |
+
+How a photo travels:
+```
+Phone: photo (or 4 frames from a video) shrunk to max 1024 px  ── report.js
+   → POST /api/analyze/                                       ── views.analyze_api
+   → one Claude call, answer forced into a fixed JSON shape    ── hazard_ai.analyze_hazard
+   → answer saved in the session + shown to the citizen
+   → "Yes, that's right" / "No, wrong hazard" + one-line note
+   → Send report: the server copies the AI answer from the session (the browser can't fake it)
+```
+
 ---
 
-## 5. Ten likely judge questions
+## 5. Twelve likely judge questions
 
 1. **"Does this actually call an ambulance?"**
    No. It's a coordination tool for a control room. It never claims to contact real services, and every page has a **Call 112** button. All data is labelled SIMULATED.
@@ -198,6 +224,12 @@ All the "thinking" is in `emergency/utils.py` as plain functions, so we can test
 10. **"Why Django, SQLite and no React? Does it scale?"**
     It let a first-year team build all 3 features in 7 hours, with code we can explain line by line. Maps use free OpenStreetMap (no API keys). For a real city we would move to PostgreSQL/PostGIS, real GPS tracking, SMS alerts and WebSockets (our future scope).
 
+11. **"What if the AI gets the hazard wrong?"**
+    The AI only **suggests**; the label says "may be wrong". The citizen can tap **No, wrong hazard**, pick the right type and write one line about it. The Control Room sees both ("AI said Flood 82%, citizen says: burst water pipe") and still verifies every report. If the AI is down, the citizen simply picks the type: a report is never blocked.
+
+12. **"Does the AI see videos? What about privacy and cost?"**
+    The AI can't watch videos, so the phone takes **4 still frames** and only those are sent (the video never leaves the phone). Pictures are shrunk to 1024 px first, which keeps each check to about one or two US cents. We allow 10 checks per visitor per hour. The AI is told not to describe faces or number plates, and the photo is never shown on public pages.
+
 ---
 
 ## 6. Three-minute demo script
@@ -218,8 +250,12 @@ python manage.py runserver
 > "In an emergency, reports are scattered and nobody knows which ambulance is closest. WEBVERSE connects citizens, the control room and responders in one place. All data here is simulated."
 
 **0:20 – 0:50 · Citizen reports** (Window B)
-- Tap **🔥 Fire**. Type: *"Fire spreading in a flat, people trapped"*. Severity switches to **Critical** by itself.
-- Tap **📍 Use my location** (or tap the map). Location: *"Near Paud Phata, Kothrud"*. **Send report**.
+- Tap **Upload photo or video** and pick a photo of a fire (keep one ready on the laptop/phone).
+- The AI suggests **🔥 Fire, high confidence**. Tap **✓ Yes, that's right**.
+  (Show the other path too, if there's time: **✗ No, wrong hazard** → pick the right type → write one line.)
+> "The AI suggests the type from the photo, but the citizen always has the final say."
+- Tap **📍 Use my location** (or tap the map). Location: *"Near Paud Phata, Kothrud"*.
+  Type *"people trapped"* in "Anything else": severity becomes **Critical** by itself. **Send report**.
 > "The citizen gets a code to track the report. No login needed."
 
 **0:50 – 1:20 · Control Room alert** (Window A)
@@ -249,4 +285,6 @@ python manage.py runserver
 ### If something goes wrong
 - **No sound:** click the 🔇 button once (browsers block sound until you click). Keep talking: the banner still shows.
 - **Location blocked:** just tap the map to place the pin.
+- **AI photo check doesn't answer / says "switched off":** say "the AI is only a helper" and tap **Choose the type yourself**. The report works the same.
+- **Want to show an AI correction without a live AI call:** open `INC-0004` (the seeded Medical report in Baner) in the Control Room: it shows "AI said Road Accident, citizen says: he fainted in the heat".
 - **Lost track of the data:** run `python manage.py seed_demo` and refresh.

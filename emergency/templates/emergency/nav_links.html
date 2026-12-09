@@ -1,19 +1,22 @@
 {% comment %}
   The menu links. Used twice in base.html: as a row on big screens, and inside the ☰ menu on phones.
+  The link for the page you are on is highlighted (url_name is the name= from urls.py).
 {% endcomment %}
-<a href="{% url 'report' %}" class="text-slate-300 hover:text-white py-1">Report</a>
-<a href="{% url 'track' %}" class="text-slate-300 hover:text-white py-1">Track</a>
-<a href="{% url 'shelters' %}" class="text-slate-300 hover:text-white py-1">Shelters</a>
-<a href="{% url 'safety' %}" class="text-slate-300 hover:text-white py-1">Safety</a>
-<a href="{% url 'alerts' %}" class="text-slate-300 hover:text-white py-1">Alerts</a>
-{% if is_control_room %}<a href="{% url 'control_dashboard' %}" class="text-yellow-400 hover:text-white font-semibold py-1">Control Room</a>{% endif %}
-{% if is_responder %}<a href="{% url 'responder_jobs' %}" class="text-yellow-400 hover:text-white font-semibold py-1">My jobs</a>{% endif %}
+{% with page=request.resolver_match.url_name %}
+<a href="{% url 'home' %}" class="px-3 py-2 rounded-lg font-medium {% if page == 'home' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:text-slate-900 hover:bg-slate-50{% endif %}">Report</a>
+<a href="{% url 'track' %}" class="px-3 py-2 rounded-lg font-medium {% if page == 'track' or page == 'track_code' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:text-slate-900 hover:bg-slate-50{% endif %}">Track</a>
+<a href="{% url 'shelters' %}" class="px-3 py-2 rounded-lg font-medium {% if page == 'shelters' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:text-slate-900 hover:bg-slate-50{% endif %}">Shelters</a>
+<a href="{% url 'safety' %}" class="px-3 py-2 rounded-lg font-medium {% if page == 'safety' or page == 'safety_detail' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:text-slate-900 hover:bg-slate-50{% endif %}">Safety</a>
+<a href="{% url 'alerts' %}" class="px-3 py-2 rounded-lg font-medium {% if page == 'alerts' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:text-slate-900 hover:bg-slate-50{% endif %}">Alerts</a>
+{% if is_control_room %}<a href="{% url 'control_dashboard' %}" class="px-3 py-2 rounded-lg font-semibold text-blue-700 hover:bg-blue-50">Control Room</a>{% endif %}
+{% if is_responder %}<a href="{% url 'responder_jobs' %}" class="px-3 py-2 rounded-lg font-semibold text-blue-700 hover:bg-blue-50">My jobs</a>{% endif %}
 {% if user.is_authenticated %}
   <!-- Logout must be a POST form (a plain link is not allowed by Django) -->
-  <form method="post" action="{% url 'logout' %}" class="py-1">
+  <form method="post" action="{% url 'logout' %}">
     {% csrf_token %}
-    <button type="submit" class="text-slate-300 hover:text-white">Logout ({{ user.username }})</button>
+    <button type="submit" class="w-full text-left px-3 py-2 rounded-lg font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 whitespace-nowrap">Logout ({{ user.username }})</button>
   </form>
 {% else %}
-  <a href="{% url 'login' %}" class="text-slate-500 hover:text-white py-1">Staff login</a>
+  <a href="{% url 'login' %}" class="px-3 py-2 rounded-lg text-sm text-slate-500 hover:text-slate-900 hover:bg-slate-50 whitespace-nowrap">Staff login</a>
 {% endif %}
+{% endwith %}

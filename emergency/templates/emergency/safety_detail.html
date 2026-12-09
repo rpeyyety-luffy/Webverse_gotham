@@ -3,22 +3,20 @@
 {% block title %}{{ category }} safety – WEBVERSE{% endblock %}
 
 {% block content %}
-<a href="{% url 'safety' %}" class="text-slate-400 hover:text-white text-sm">← All safety tips</a>
-<h1 class="text-3xl font-extrabold mt-2 mb-4">{{ icon }} {{ category }}: what to do</h1>
+<a href="{% url 'safety' %}" class="text-sm muted hover:text-slate-900">← All safety tips</a>
+<h1 class="page-title mt-2 mb-5">{{ icon }} {{ category }}: what to do</h1>
 
 {% if guide %}
   {% include "emergency/safety_tips.html" with guide=guide %}
 {% else %}
-  <p class="text-slate-400">No guide for this yet. Stay calm, move to safety and call 112.</p>
+  <p class="muted">No guide for this yet. Stay calm, move to safety and call 112.</p>
 {% endif %}
 
 <div class="flex flex-wrap gap-3 mt-6">
-  <a href="{% url 'shelters' %}?category={{ category|urlencode }}&open=1"
-     class="bg-blue-600 hover:bg-blue-700 font-bold px-5 py-3 rounded-xl">🏫 Find a shelter for this</a>
-  <a href="{% url 'report' %}?category={{ category|urlencode }}"
-     class="bg-red-600 hover:bg-red-700 font-bold px-5 py-3 rounded-xl">🚨 Report this emergency</a>
+  <a href="{% url 'shelters' %}?category={{ category|urlencode }}&open=1" class="btn btn-primary">🏫 Find a shelter for this</a>
+  <a href="{% url 'home' %}?category={{ category|urlencode }}" class="btn btn-danger">🚨 Report this emergency</a>
 </div>
 
-<h2 class="text-xl font-bold mt-8 mb-3">📞 Emergency numbers</h2>
+<h2 class="section-title mt-10 mb-3">📞 Emergency numbers</h2>
 {% include "emergency/contacts.html" with contacts=contacts %}
 {% endblock %}

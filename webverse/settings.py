@@ -176,8 +176,8 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
-# Photo uploads need a disk that keeps files. Vercel's disk does not, so photos are off on the live site.
-ALLOW_PHOTO_UPLOADS = not ON_VERCEL
+# The AI Hazard Analyzer (emergency/hazard_ai.py) reads ANTHROPIC_API_KEY from the environment.
+# Without it the app still works: citizens just pick the emergency type themselves.
 
 # Our own login page, and where to go after logging in / out
 LOGIN_URL = 'login'

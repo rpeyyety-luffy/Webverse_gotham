@@ -1,4 +1,5 @@
 """Page logic: each function receives a request and returns a page (or a redirect)."""
+import time
 from functools import wraps
 
 from django.contrib import messages
@@ -11,13 +12,14 @@ from django.utils.text import slugify
 from django.views.decorators.http import require_POST
 
 from .forms import AssignForm, ReportForm, ResourceStatusForm, StatusForm
+from .hazard_ai import MAX_IMAGE_BYTES, MAX_IMAGES, ai_is_enabled, analyze_hazard
 from .models import (CATEGORY_CHOICES, INCIDENT_STATUS_CHOICES, SEVERITY_CHOICES, Assignment,
                      EmergencyContact, Incident, IncidentUpdate, Resource, SafetyGuide, Shelter)
 from .utils import (NEXT_STEP, PUNE_AREAS, approx_eta_minutes, assign_resource, auto_severity,
                     change_incident_status, find_possible_duplicates, haversine_km, nearest_area,
                     nearest_shelters, responder_update, suggest_resources)
 
-# Icon shown on each big category button on the home page
+# Icon shown next to each emergency type (home page chips, safety buttons, alerts)
 CATEGORY_ICONS = {
     'Fire': '🔥', 'Flood': '🌊', 'Earthquake': '🌍', 'Road Accident': '🚗',
     'Building Collapse': '🏚️', 'Landslide': '⛰️', 'Medical': '🚑',
@@ -26,6 +28,9 @@ CATEGORY_ICONS = {
 
 # When an incident reaches one of these, the track page stops auto-refreshing
 FINAL_STATUSES = ['Resolved', 'False alarm']
+
+# Photo checks cost money, so each visitor may run at most this many per hour
+ANALYSES_PER_HOUR = 10
 
 
 
@@ -39,22 +44,19 @@ CATEGORY_FROM_SLUG = {category_slug(value): value for value, label in CATEGORY_C
 
 
 def home(request):
-    """Home page: big category buttons and a Call 112 link."""
-    # List of (category, icon) pairs for the template to loop over
-    categories = [(value, CATEGORY_ICONS[value]) for value, label in CATEGORY_CHOICES]
-    return render(request, 'emergency/home.html', {'categories': categories})
-
-
-def report(request):
-    """Show the report form, and save the incident when it is submitted."""
+    """Home page = the report flow: photo/video -> AI check -> confirm type -> location -> send."""
     if request.method == 'POST':
-        # request.FILES holds the uploaded photo (if any)
-        form = ReportForm(request.POST, request.FILES)
+        form = ReportForm(request.POST)
         if form.is_valid():
             incident = form.save(commit=False)  # build the incident but don't save yet
+            add_ai_result(incident, request.session.get('last_ai'), form.cleaned_data['ai_verdict'])
+            if not incident.description.strip():
+                # Description is optional, so fall back to what we already know
+                incident.description = incident.citizen_note or incident.ai_summary or 'No description given.'
             if not incident.severity:  # citizen left it on "Auto-detect"
-                incident.severity = auto_severity(incident.category, incident.description)
+                incident.severity = auto_severity(incident.category, f'{incident.description} {incident.citizen_note}')
             incident.save()  # now it gets its INC-xxxx code
+            request.session.pop('last_ai', None)  # this AI answer is used up
 
             note = 'Report received from citizen.'
             duplicates = find_possible_duplicates(incident)
@@ -67,17 +69,86 @@ def report(request):
             # First row of the timeline
             IncidentUpdate.objects.create(incident=incident, status='Reported', note=note)
             return redirect('report_done', code=incident.code)
+        start_step = 'details'  # form had errors: go straight back to the details step
     else:
-        # Home page buttons open /report/?category=Fire, so pre-select that category
-        form = ReportForm(initial={'category': request.GET.get('category', '')})
+        # Links like /?category=Fire (from the safety pages) skip straight to the details step
+        category = request.GET.get('category', '')
+        if category in CATEGORY_ICONS:
+            form = ReportForm(initial={'category': category})
+            start_step = 'details'
+        else:
+            form = ReportForm()
+            start_step = 'photo'
 
-    return render(request, 'emergency/report.html', {'form': form})
+    return render(request, 'emergency/home.html', {
+        'form': form,
+        'start_step': start_step,
+        'categories': [(value, CATEGORY_ICONS[value]) for value, label in CATEGORY_CHOICES],
+        'ai_enabled': ai_is_enabled(),
+    })
+
+
+def add_ai_result(incident, ai, verdict):
+    """Copy the AI's answer (kept on the server, so it can't be faked) and the citizen's verdict onto the incident."""
+    if not ai or verdict not in ('agree', 'disagree'):
+        incident.citizen_note = ''  # no AI step happened, so there was nothing to correct
+        return
+    incident.ai_category = ai['category']
+    incident.ai_confidence = ai['confidence']
+    incident.ai_summary = ai['description']
+    # Also counts as "disagreed" if the citizen ended up choosing a different type
+    incident.citizen_disagreed = verdict == 'disagree' or incident.category != ai['category']
+    if not incident.citizen_disagreed:
+        incident.citizen_note = ''
+
+
+def report(request):
+    """Old address /report/: send people to the home page, which is now the report flow."""
+    if request.GET:
+        return redirect(f"{reverse('home')}?{request.GET.urlencode()}")  # keep ?category=...
+    return redirect('home')
+
+
+@require_POST
+def analyze_api(request):
+    """Look at the citizen's photo (or video frames) with the AI and suggest the hazard type, as JSON."""
+    choose_yourself = 'Please choose the type of emergency yourself.'
+    if not ai_is_enabled():
+        return JsonResponse({'ok': False, 'message': f'Photo check is switched off. {choose_yourself}'})
+
+    # Each check costs money, so allow at most ANALYSES_PER_HOUR per visitor per hour
+    now = time.time()
+    recent = [t for t in request.session.get('ai_times', []) if now - t < 3600]
+    if len(recent) >= ANALYSES_PER_HOUR:
+        return JsonResponse({'ok': False, 'message': f'Too many photo checks. {choose_yourself}'}, status=429)
+
+    images = []
+    for upload in request.FILES.getlist('frames')[:MAX_IMAGES]:
+        data = upload.read(MAX_IMAGE_BYTES + 1)  # read one extra byte to notice files that are too big
+        # Every JPEG file starts with the bytes FF D8 FF
+        if len(data) > MAX_IMAGE_BYTES or not data.startswith(b'\xff\xd8\xff'):
+            return JsonResponse({'ok': False, 'message': f'That image could not be used. {choose_yourself}'}, status=400)
+        images.append(data)
+    if not images:
+        return JsonResponse({'ok': False, 'message': f'No image received. {choose_yourself}'}, status=400)
+
+    request.session['ai_times'] = recent + [now]
+    result = analyze_hazard(images)
+    if result is None:
+        request.session.pop('last_ai', None)
+        return JsonResponse({'ok': False, 'message': f"We couldn't check the photo. {choose_yourself}"})
+
+    request.session['last_ai'] = result  # remembered until the report is sent
+    return JsonResponse({'ok': True, 'icon': CATEGORY_ICONS[result['category']], **result})
 
 
 def report_done(request, code):
     """Success page that shows the new incident code in large text."""
     incident = get_object_or_404(Incident, code=code)
-    return render(request, 'emergency/report_done.html', {'incident': incident})
+    return render(request, 'emergency/report_done.html', {
+        'incident': incident,
+        'safety_slug': category_slug(incident.category),  # for the "What to do now" button
+    })
 
 
 def track(request, code=None):

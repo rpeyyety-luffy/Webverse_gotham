@@ -8,31 +8,31 @@
 {% endblock %}
 
 {% block content %}
-<h1 class="text-2xl font-extrabold mb-1">Shelters in Pune</h1>
-<p class="text-slate-400 mb-4">Safe places to go during a disaster. Call ahead if you can.</p>
+<h1 class="page-title">Shelters in Pune</h1>
+<p class="muted mt-1 mb-5">Safe places to go during a disaster. Call ahead if you can.</p>
 
 <!-- Filters: a plain GET form, so the choices appear in the URL -->
-<form method="get" class="flex flex-wrap items-center gap-3 mb-4">
-  <select name="category" class="rounded-lg bg-slate-900 border border-slate-700 px-3 py-2">
+<form method="get" class="card p-3 flex flex-wrap items-center gap-3 mb-4">
+  <select name="category" class="input w-auto" aria-label="Disaster type">
     <option value="">All disaster types</option>
     {% for value, label in category_choices %}
       <option value="{{ value }}" {% if value == category %}selected{% endif %}>{{ label }}</option>
     {% endfor %}
   </select>
-  <label class="flex items-center gap-2">
-    <input type="checkbox" name="open" value="1" {% if open_only %}checked{% endif %} class="w-5 h-5"> Open only
+  <label class="flex items-center gap-2 font-medium">
+    <input type="checkbox" name="open" value="1" {% if open_only %}checked{% endif %} class="w-5 h-5 accent-slate-900"> Open only
   </label>
-  <button type="submit" class="bg-blue-600 hover:bg-blue-700 font-bold px-4 py-2 rounded-lg">Filter</button>
-  <a href="{% url 'shelters' %}" class="text-slate-400 hover:text-white">Clear</a>
+  <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+  <a href="{% url 'shelters' %}" class="text-sm muted hover:text-slate-900">Clear</a>
 </form>
 
-<div id="map" class="h-80 rounded-xl border border-slate-700 relative z-0 mb-5"></div>
+<div id="map" class="map h-80 mb-5"></div>
 
 <div class="grid md:grid-cols-2 gap-4">
   {% for shelter in shelters %}
     {% include "emergency/shelter_card.html" with shelter=shelter %}
   {% empty %}
-    <p class="text-slate-400">No shelters match these filters.</p>
+    <p class="muted">No shelters match these filters.</p>
   {% endfor %}
 </div>
 
