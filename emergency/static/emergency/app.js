@@ -9,6 +9,8 @@ const liveUrl = mapDiv.dataset.liveUrl;  // comes from data-live-url="..." in th
 const liveStatus = document.getElementById('live-status');
 const banner = document.getElementById('new-incident-banner');
 const soundButton = document.getElementById('sound-toggle');
+const silenceButton = document.getElementById('silence-alarm');
+soundButton.textContent = 'Enable audio alerts';
 
 // ---------- Map ----------
 const map = L.map('control-map').setView([18.5204, 73.8567], 12);  // centre of Pune
@@ -94,6 +96,59 @@ function speak(text) {
   speechSynthesis.speak(new SpeechSynthesisUtterance(text));
 }
 
+// A new report keeps sounding until staff deliberately acknowledge it.
+let audioEnabled = false;
+let sirenTimer = null;
+
+soundButton.addEventListener('click', () => {
+  audioEnabled = true;
+  audioContext.resume();
+  soundButton.textContent = 'Audio alerts enabled';
+  soundButton.disabled = true;
+  soundButton.classList.add('opacity-60', 'cursor-not-allowed');
+});
+
+function playSirenBurst() {
+  const oscillator = audioContext.createOscillator();
+  const gain = audioContext.createGain();
+  const now = audioContext.currentTime;
+  oscillator.type = 'sawtooth';
+  oscillator.frequency.setValueAtTime(680, now);
+  oscillator.frequency.linearRampToValueAtTime(1180, now + 0.35);
+  oscillator.frequency.linearRampToValueAtTime(680, now + 0.7);
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(0.18, now + 0.03);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.72);
+  oscillator.connect(gain);
+  gain.connect(audioContext.destination);
+  oscillator.start(now);
+  oscillator.stop(now + 0.75);
+}
+
+function startAlarm(message) {
+  if (!audioEnabled || sirenTimer !== null) return;
+  playSirenBurst();
+  sirenTimer = window.setInterval(playSirenBurst, 900);
+  speechSynthesis.cancel();
+  const speech = new SpeechSynthesisUtterance(message);
+  speech.rate = 0.9;
+  speechSynthesis.speak(speech);
+  silenceButton.classList.remove('hidden');
+  document.title = 'ALARM — Control Room';
+}
+
+function stopAlarm() {
+  if (sirenTimer !== null) {
+    window.clearInterval(sirenTimer);
+    sirenTimer = null;
+  }
+  speechSynthesis.cancel();
+  silenceButton.classList.add('hidden');
+  document.title = 'Control Room — WEBVERSE';
+}
+
+silenceButton.addEventListener('click', stopAlarm);
+
 // ---------- New incident alert ----------
 let lastSeenId = null;  // id of the newest incident we already know about
 
@@ -105,10 +160,7 @@ function checkForNewIncident(latest) {
     banner.textContent = `🚨 New incident ${latest.code}: ${latest.category} near ${place} — click to view`;
     banner.href = latest.url;
     banner.classList.remove('hidden');
-    if (soundOn) {
-      beep();
-      speak(`Emergency alert. A ${latest.category} incident has been reported near ${place}.`);
-    }
+    startAlarm(`Emergency alert. A ${latest.category} incident has been reported near ${place}.`);
   }
   lastSeenId = latest.id;  // the first poll only remembers the id, it does not alert
 }
