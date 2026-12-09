@@ -146,7 +146,6 @@ function startAlarm(message) {
 
 function announce(message) {
   speechSynthesis.cancel();
-  alarmMessage = '';
   const speech = new SpeechSynthesisUtterance(message);
   speech.rate = 0.9;
   speechSynthesis.speak(speech);
