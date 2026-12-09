@@ -1,4 +1,4 @@
-# WEBVERSE – How It Works (Team Guide)
+# ResQ – How It Works (Team Guide)
 
 Read this before the demo. Each of us should be able to explain any part of the app.
 
@@ -6,7 +6,7 @@ Read this before the demo. Each of us should be able to explain any part of the 
 
 ## 1. The overall flow
 
-WEBVERSE has **3 kinds of users**:
+ResQ has **3 kinds of users**:
 
 | Who | Login? | What they do |
 |---|---|---|
@@ -269,7 +269,7 @@ python manage.py runserver
 ### The script
 
 **0:00 – 0:20 · The problem** (Window A visible)
-> "In an emergency, reports are scattered and nobody knows which ambulance is closest. WEBVERSE connects citizens, the control room and responders in one place. All data here is simulated."
+> "In an emergency, reports are scattered and nobody knows which ambulance is closest. ResQ connects citizens, the control room and responders in one place. All data here is simulated."
 
 **0:20 – 0:50 · Citizen reports** (Window B)
 - Tap **Upload photo or video** and pick a photo of a fire (keep one ready on the laptop/phone).

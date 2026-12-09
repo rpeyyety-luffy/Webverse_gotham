@@ -163,7 +163,7 @@ function stopAlarm() {
   }
   speechSynthesis.cancel();
   silenceButton.classList.add('hidden');
-  document.title = 'Control Room — WEBVERSE';
+  document.title = 'Control Room — ResQ';
 }
 
 silenceButton.addEventListener('click', stopAlarm);

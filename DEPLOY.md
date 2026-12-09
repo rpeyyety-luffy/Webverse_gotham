@@ -1,6 +1,6 @@
-# Deploying WEBVERSE
+# Deploying ResQ
 
-There are two ways to put WEBVERSE online. **Do you need new reports to be kept?**
+There are two ways to put ResQ online. **Do you need new reports to be kept?**
 
 | | Option A: PythonAnywhere (free) | Option B: Vercel (current live site) |
 |---|---|---|

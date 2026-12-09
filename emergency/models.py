@@ -1,4 +1,4 @@
-"""Database tables for WEBVERSE. Each class below becomes one table in SQLite."""
+"""Database tables for ResQ. Each class below becomes one table in SQLite."""
 from django.contrib.auth.models import User
 from django.db import models
 

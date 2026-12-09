@@ -1,4 +1,4 @@
-# WEBVERSE – Pune Emergency Help
+# ResQ – Pune Emergency Help
 
 A web app for emergencies in Pune (WebVerse26 hackathon, Track 1: Crisis Management & Public Safety).
 

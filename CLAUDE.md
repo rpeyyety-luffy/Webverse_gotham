@@ -73,10 +73,10 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 ---
 
-# CLAUDE.md — WEBVERSE (Track 1: Crisis Management & Public Safety)
+# CLAUDE.md — ResQ (Track 1: Crisis Management & Public Safety)
 
 ## What this project is
-WEBVERSE is a web app for emergencies in Pune. Citizens report an emergency (type, description,
+ResQ is a web app for emergencies in Pune. Citizens report an emergency (type, description,
 location, optional photo) and track it with an incident ID. The Control Room verifies the report,
 sets priority, and assigns the nearest suitable resource (ambulance, fire truck, rescue team).
 Citizens can then find the nearest shelter and safety steps for that disaster type.
