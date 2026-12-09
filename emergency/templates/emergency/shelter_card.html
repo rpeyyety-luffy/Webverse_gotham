@@ -14,8 +14,8 @@
     {% else %}
       <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-slate-200 text-slate-700">Closed</span>
     {% endif %}
-    <span class="text-sm muted">{{ shelter.address }}</span>
   </div>
+  <p class="text-sm mt-2">📍 {{ shelter.address }}</p>
 
   <!-- Capacity bar: green < 70%, yellow < 90%, red when nearly full -->
   <div class="mt-4">
@@ -30,7 +30,7 @@
   </div>
 
   <div class="text-sm mt-4"><span class="muted">Facilities:</span> {{ shelter.facilities }}</div>
-  <div class="text-sm mt-1"><span class="muted">Contact:</span>
+  <div class="text-sm mt-1"><span class="muted">Phone:</span>
     <a href="tel:{{ shelter.contact }}" class="link">{{ shelter.contact }}</a></div>
 </div>
 {% endwith %}

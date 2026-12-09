@@ -101,6 +101,8 @@ citizen's tracking page updates → citizen sees nearest shelter + safety tips f
 - **SQLite** (default Django DB)
   - Exception (team decision): the live Vercel site uses hosted PostgreSQL (Neon) via `DATABASE_URL`,
     because SQLite can't keep data on Vercel. Laptops still use SQLite. See DEPLOY.md.
+  - PythonAnywhere (free) is the other option: plain SQLite on a real disk, so data is kept.
+    Settings come from `DJANGO_DEBUG`, `DJANGO_SECRET_KEY`, `ANTHROPIC_API_KEY` in its WSGI file. See DEPLOY.md.
 - Django templates + **Tailwind CSS via CDN** (no npm, no build step)
 - **Leaflet.js + OpenStreetMap** via CDN for maps (no API keys)
 - Small vanilla JavaScript only for: map, "use my location", polling, alarm sound, text-to-speech,

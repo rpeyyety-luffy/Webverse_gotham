@@ -209,7 +209,8 @@ def shelters(request):
     # Data for the map; json_script in the template turns this into safe JavaScript data
     map_points = [
         {'name': s.name, 'lat': s.latitude, 'lon': s.longitude, 'is_open': s.is_open,
-         'occupancy': s.current_occupancy, 'capacity': s.capacity}
+         'occupancy': s.current_occupancy, 'capacity': s.capacity,
+         'address': s.address, 'facilities': s.facilities, 'phone': s.contact}
         for s in shelter_list
     ]
     return render(request, 'emergency/shelters.html', {

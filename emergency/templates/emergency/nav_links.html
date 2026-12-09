@@ -3,11 +3,11 @@
   The link for the page you are on is highlighted (url_name is the name= from urls.py).
 {% endcomment %}
 {% with page=request.resolver_match.url_name %}
-<a href="{% url 'home' %}" class="px-3 py-2 rounded-lg font-medium {% if page == 'home' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:text-slate-900 hover:bg-slate-50{% endif %}">Report</a>
-<a href="{% url 'track' %}" class="px-3 py-2 rounded-lg font-medium {% if page == 'track' or page == 'track_code' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:text-slate-900 hover:bg-slate-50{% endif %}">Track</a>
-<a href="{% url 'shelters' %}" class="px-3 py-2 rounded-lg font-medium {% if page == 'shelters' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:text-slate-900 hover:bg-slate-50{% endif %}">Shelters</a>
-<a href="{% url 'safety' %}" class="px-3 py-2 rounded-lg font-medium {% if page == 'safety' or page == 'safety_detail' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:text-slate-900 hover:bg-slate-50{% endif %}">Safety</a>
-<a href="{% url 'alerts' %}" class="px-3 py-2 rounded-lg font-medium {% if page == 'alerts' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:text-slate-900 hover:bg-slate-50{% endif %}">Alerts</a>
+<a href="{% url 'home' %}" {% if page == 'home' %}aria-current="page"{% endif %} class="px-3 py-2 rounded-lg font-medium {% if page == 'home' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:text-slate-900 hover:bg-slate-50{% endif %}">Report</a>
+<a href="{% url 'track' %}" {% if page == 'track' or page == 'track_code' %}aria-current="page"{% endif %} class="px-3 py-2 rounded-lg font-medium {% if page == 'track' or page == 'track_code' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:text-slate-900 hover:bg-slate-50{% endif %}">Track</a>
+<a href="{% url 'shelters' %}" {% if page == 'shelters' %}aria-current="page"{% endif %} class="px-3 py-2 rounded-lg font-medium {% if page == 'shelters' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:text-slate-900 hover:bg-slate-50{% endif %}">Shelters</a>
+<a href="{% url 'safety' %}" {% if page == 'safety' or page == 'safety_detail' %}aria-current="page"{% endif %} class="px-3 py-2 rounded-lg font-medium {% if page == 'safety' or page == 'safety_detail' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:text-slate-900 hover:bg-slate-50{% endif %}">Safety</a>
+<a href="{% url 'alerts' %}" {% if page == 'alerts' %}aria-current="page"{% endif %} class="px-3 py-2 rounded-lg font-medium {% if page == 'alerts' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:text-slate-900 hover:bg-slate-50{% endif %}">Alerts</a>
 {% if is_control_room %}<a href="{% url 'control_dashboard' %}" class="px-3 py-2 rounded-lg font-semibold text-blue-700 hover:bg-blue-50">Control Room</a>{% endif %}
 {% if is_responder %}<a href="{% url 'responder_jobs' %}" class="px-3 py-2 rounded-lg font-semibold text-blue-700 hover:bg-blue-50">My jobs</a>{% endif %}
 {% if user.is_authenticated %}

@@ -26,27 +26,35 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Vercel sets VERCEL=1 on the live site. On our laptops it is not set.
 ON_VERCEL = os.environ.get('VERCEL') == '1'
 
+# Debug pages show code and settings, so they must be OFF on any live site.
+# DJANGO_DEBUG=0 turns it off (we set this on PythonAnywhere). If it isn't set:
+# ON on laptops, OFF on Vercel.
+if 'DJANGO_DEBUG' in os.environ:
+    DEBUG = os.environ['DJANGO_DEBUG'] == '1'
+else:
+    DEBUG = not ON_VERCEL
+
 # SECURITY WARNING: keep the secret key used in production secret!
-# Live site: read from the DJANGO_SECRET_KEY setting in Vercel. If it isn't set, make a random one
-# (our repo is public, so the dev key below must NEVER be used online). Laptops: dev-only key.
+# Live site: read from DJANGO_SECRET_KEY (set in Vercel, or in the WSGI file on PythonAnywhere).
+# If it isn't set on a live site, make a random one: our repo is public, so the dev key below
+# must NEVER be used online. Laptops (DEBUG on): dev-only key.
 if os.environ.get('DJANGO_SECRET_KEY'):
     SECRET_KEY = os.environ['DJANGO_SECRET_KEY']
-elif ON_VERCEL:
+elif not DEBUG:
     SECRET_KEY = secrets.token_urlsafe(50)
 else:
     SECRET_KEY = 'django-insecure-*i!+a-1te-xcwj1sz@wpwzhr=4zjdc%ympqa6_9yusrwu304!#'
 
-# Debug pages show code and settings, so they are OFF on the live site
-DEBUG = not ON_VERCEL
-
-# Which web addresses may serve this site (".vercel.app" covers our site and Vercel preview links)
-ALLOWED_HOSTS = ['localhost', '127.0.0.1', '.vercel.app']
+# Which web addresses may serve this site
+# (".vercel.app" = our Vercel site and preview links, ".pythonanywhere.com" = yourname.pythonanywhere.com)
+ALLOWED_HOSTS = ['localhost', '127.0.0.1', '.vercel.app', '.pythonanywhere.com']
 
 # Forms (login, report, buttons) are only accepted from these addresses
-CSRF_TRUSTED_ORIGINS = ['https://webversegotham.vercel.app', 'https://*.vercel.app']
+CSRF_TRUSTED_ORIGINS = ['https://webversegotham.vercel.app', 'https://*.vercel.app',
+                        'https://*.pythonanywhere.com']
 
-if ON_VERCEL:
-    # The live site is always HTTPS, so only send login/CSRF cookies over HTTPS
+if not DEBUG:
+    # Live sites are HTTPS, so only send login/CSRF cookies over HTTPS
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
 
@@ -101,7 +109,7 @@ WSGI_APPLICATION = 'webverse.wsgi.application'
 # 1. DATABASE_URL is set (Neon connected in Vercel): use hosted PostgreSQL. Best for the live site.
 # 2. On Vercel WITHOUT a database: copy the ready-made demo database (demo_data/demo.sqlite3) into
 #    /tmp, the only writable folder on Vercel. It works, but changes are lost when Vercel restarts.
-# 3. Laptops: the normal db.sqlite3 file.
+# 3. Laptops and PythonAnywhere: the normal db.sqlite3 file (on PythonAnywhere it is kept for good).
 if os.environ.get('DATABASE_URL'):
     url = urllib.parse.urlparse(os.environ['DATABASE_URL'])  # split the address into its parts
     DATABASES = {
@@ -169,7 +177,8 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = 'static/'
-# Vercel runs "collectstatic" into this folder and serves the files (like app.js) from its CDN
+# "collectstatic" copies all static files (like app.js) into this folder. Vercel serves them from
+# its CDN; on PythonAnywhere the Web tab's "Static files" mapping points /static/ at this folder.
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 # Uploaded photos are saved in the media/ folder

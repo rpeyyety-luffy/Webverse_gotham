@@ -29,19 +29,33 @@ RESOURCES = [
     ('BOAT-01', 'Boat Team', 'Sinhagad Road', 'Available'),
 ]
 
-# (name, area, capacity, occupancy, facilities, is_open, suitable_for)
+# (name, area, street address, phone, capacity, occupancy, facilities, is_open, suitable_for)
+# Addresses use real Pune roads and PIN codes but are SIMULATED. Phone numbers are fake:
+# Indian landlines never start with 0000, so these can't reach a real person.
 SHELTERS = [
-    ('Kothrud Municipal School (SIMULATED)', 'Kothrud', 300, 40, 'Water, Food, First aid, Toilets', True,
+    ('Kothrud Municipal School (SIMULATED)', 'Kothrud',
+     'Plot 14, Paud Road, near Kothrud Depot, Kothrud, Pune 411038', '+91-20-0000-1101',
+     300, 40, 'Water, Food, First aid, Toilets', True,
      'Flood,Fire,Earthquake,Building Collapse,Gas Leak/Industrial,Medical,Other'),
-    ('Shivajinagar Community Hall (SIMULATED)', 'Shivajinagar', 200, 150, 'Water, Food, Beds', True,
+    ('Shivajinagar Community Hall (SIMULATED)', 'Shivajinagar',
+     '22 Jangli Maharaj Road, near Balgandharva Rangmandir, Shivajinagar, Pune 411005', '+91-20-0000-1102',
+     200, 150, 'Water, Food, Beds', True,
      'Flood,Fire,Gas Leak/Industrial,Other'),
-    ('Swargate Sports Stadium (SIMULATED)', 'Swargate', 1000, 120, 'Water, Food, Medical camp, Toilets', True,
+    ('Swargate Sports Stadium (SIMULATED)', 'Swargate',
+     'Shankarshet Road, opposite Swargate bus stand, Swargate, Pune 411042', '+91-20-0000-1103',
+     1000, 120, 'Water, Food, Medical camp, Toilets', True,
      'Earthquake,Building Collapse,Flood,Fire,Landslide,Medical,Other'),
-    ('Hadapsar Marriage Hall (SIMULATED)', 'Hadapsar', 250, 0, 'Water, Toilets', True,
+    ('Hadapsar Marriage Hall (SIMULATED)', 'Hadapsar',
+     '8 Pune-Solapur Road, near Hadapsar Gadital, Hadapsar, Pune 411028', '+91-20-0000-1104',
+     250, 0, 'Water, Toilets', True,
      'Flood,Fire,Gas Leak/Industrial,Other'),
-    ('Baner High School (SIMULATED)', 'Baner', 400, 0, 'Water, Food, First aid', False,
+    ('Baner High School (SIMULATED)', 'Baner',
+     '31 Baner Road, near Baner-Pashan Link Road, Baner, Pune 411045', '+91-20-0000-1105',
+     400, 0, 'Water, Food, First aid', False,
      'Flood,Earthquake,Landslide,Medical,Other'),
-    ('Katraj Community Centre (SIMULATED)', 'Katraj', 350, 60, 'Water, Food, First aid, Beds', True,
+    ('Katraj Community Centre (SIMULATED)', 'Katraj',
+     '5 Pune-Satara Road, near Katraj Lake, Katraj, Pune 411046', '+91-20-0000-1106',
+     350, 60, 'Water, Food, First aid, Beds', True,
      'Landslide,Flood,Earthquake,Building Collapse,Medical,Other'),
 ]
 
@@ -203,17 +217,17 @@ class Command(BaseCommand):
 
     def create_shelters(self):
         """Create the shelters."""
-        for name, area, capacity, occupancy, facilities, is_open, suitable_for in SHELTERS:
+        for name, area, address, phone, capacity, occupancy, facilities, is_open, suitable_for in SHELTERS:
             lat, lon = AREAS[area]
             Shelter.objects.create(
                 name=name,
-                address=f'{area}, Pune (SIMULATED)',
+                address=address,
                 latitude=lat - 0.003,
                 longitude=lon + 0.004,
                 capacity=capacity,
                 current_occupancy=occupancy,
                 facilities=facilities,
-                contact='+91-20-1111-0000',  # fake number
+                contact=phone,
                 is_open=is_open,
                 suitable_for=suitable_for,
             )

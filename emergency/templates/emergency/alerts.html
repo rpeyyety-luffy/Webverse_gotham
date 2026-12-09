@@ -19,7 +19,7 @@
       <span class="text-3xl">{{ alert.icon }}</span>
       <div class="flex-1 min-w-[12rem]">
         <div class="font-bold text-lg">{{ alert.category }} near {{ alert.area }}</div>
-        <div class="text-sm muted">Reported {{ alert.created_at|date:"d M, H:i" }}</div>
+        <div class="text-sm muted">Reported {{ alert.created_at|date:"d M Y, H:i" }} IST</div>
       </div>
       {% include "emergency/badge.html" with value=alert.severity %}
       {% include "emergency/badge.html" with value=alert.status %}

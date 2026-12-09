@@ -26,7 +26,8 @@
   <a href="{% url 'shelters' %}" class="text-sm muted hover:text-slate-900">Clear</a>
 </form>
 
-<div id="map" class="map h-80 mb-5"></div>
+<div id="map" class="map h-80"></div>
+<p class="text-sm muted mt-2 mb-5">🟢 Open &nbsp;·&nbsp; ⚪ Closed &nbsp;·&nbsp; Tap a dot for address and phone</p>
 
 <div class="grid md:grid-cols-2 gap-4">
   {% for shelter in shelters %}
@@ -48,18 +49,38 @@
     attribution: '&copy; OpenStreetMap contributors'
   }).addTo(map);
 
-  points.forEach((p) => {
-    const icon = L.divIcon({
-      html: `<div style="font-size:24px;${p.is_open ? '' : 'opacity:0.4'}">🏫</div>`,
-      className: '', iconSize: [28, 28], iconAnchor: [14, 14],
-    });
-    // Build the popup with text nodes so names are always shown as plain text
+  // One line of the popup. textContent shows the text as plain text, never as HTML
+  function popupLine(text, bold = false) {
+    const line = document.createElement('div');
+    line.textContent = text;
+    if (bold) line.style.fontWeight = '700';
+    return line;
+  }
+
+  const markers = points.map((p) => {
     const popup = document.createElement('div');
-    const name = document.createElement('b');
-    name.textContent = p.name;
-    popup.append(name, document.createElement('br'),
-                 `${p.occupancy}/${p.capacity} people · ${p.is_open ? 'Open' : 'CLOSED'}`);
-    L.marker([p.lat, p.lon], { icon }).bindPopup(popup).addTo(map);
+    const phone = document.createElement('a');
+    phone.href = `tel:${p.phone}`;
+    phone.textContent = `📞 ${p.phone}`;
+    popup.append(
+      popupLine(p.name, true),
+      popupLine(p.is_open ? '🟢 Open' : '⚪ Closed'),
+      popupLine(`📍 ${p.address}`),
+      popupLine(`👥 ${p.occupancy} / ${p.capacity} people`),
+      popupLine(`🧰 ${p.facilities}`),
+      phone,
+    );
+    // Green circle = open, grey = closed
+    const colour = p.is_open ? '#16a34a' : '#94a3b8';
+    return L.circleMarker([p.lat, p.lon], {
+      radius: 10, color: '#ffffff', weight: 2, fillColor: colour, fillOpacity: 0.95,
+    // Narrow enough for a phone, and kept clear of the +/- zoom buttons on the left
+    }).bindPopup(popup, { maxWidth: 240, autoPanPaddingTopLeft: L.point(50, 10) }).addTo(map);
   });
+
+  // Zoom so every shelter in the (filtered) list is on screen
+  if (markers.length > 0) {
+    map.fitBounds(L.featureGroup(markers).getBounds(), { padding: [30, 30], maxZoom: 14 });
+  }
 </script>
 {% endblock %}
