@@ -10,6 +10,8 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import os
+import urllib.parse
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -19,13 +21,29 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
+# Vercel sets VERCEL=1 on the live site. On our laptops it is not set.
+ON_VERCEL = os.environ.get('VERCEL') == '1'
+
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-*i!+a-1te-xcwj1sz@wpwzhr=4zjdc%ympqa6_9yusrwu304!#'
+# Live site: read from the DJANGO_SECRET_KEY setting in Vercel. Laptops: use this dev-only key.
+SECRET_KEY = os.environ.get(
+    'DJANGO_SECRET_KEY',
+    'django-insecure-*i!+a-1te-xcwj1sz@wpwzhr=4zjdc%ympqa6_9yusrwu304!#',
+)
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+# Debug pages show code and settings, so they are OFF on the live site
+DEBUG = not ON_VERCEL
 
-ALLOWED_HOSTS = []
+# Which web addresses may serve this site (".vercel.app" covers our site and Vercel preview links)
+ALLOWED_HOSTS = ['localhost', '127.0.0.1', '.vercel.app']
+
+# Forms (login, report, buttons) are only accepted from these addresses
+CSRF_TRUSTED_ORIGINS = ['https://webversegotham.vercel.app', 'https://*.vercel.app']
+
+if ON_VERCEL:
+    # The live site is always HTTPS, so only send login/CSRF cookies over HTTPS
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
 
 
 # Application definition
@@ -74,12 +92,29 @@ WSGI_APPLICATION = 'webverse.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+# Live site: SQLite can't keep data on Vercel, so we use a hosted PostgreSQL database.
+# Vercel fills in DATABASE_URL when the Neon database is connected to the project.
+# Laptops: no DATABASE_URL, so we keep using the simple SQLite file.
+if os.environ.get('DATABASE_URL'):
+    url = urllib.parse.urlparse(os.environ['DATABASE_URL'])  # split the address into its parts
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': url.path.lstrip('/'),
+            'USER': url.username,
+            'PASSWORD': urllib.parse.unquote(url.password or ''),  # turn %40 back into @ etc.
+            'HOST': url.hostname,
+            'PORT': url.port or 5432,
+            'OPTIONS': {'sslmode': 'require'},  # hosted databases need an encrypted connection
+        }
     }
-}
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'db.sqlite3',
+        }
+    }
 
 
 # Password validation
@@ -117,10 +152,15 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = 'static/'
+# Vercel runs "collectstatic" into this folder and serves the files (like app.js) from its CDN
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 # Uploaded photos are saved in the media/ folder
 MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+
+# Photo uploads need a disk that keeps files. Vercel's disk does not, so photos are off on the live site.
+ALLOW_PHOTO_UPLOADS = not ON_VERCEL
 
 # Our own login page, and where to go after logging in / out
 LOGIN_URL = 'login'
@@ -128,11 +168,4 @@ LOGIN_REDIRECT_URL = 'after_login'  # picks the right page for each role
 LOGOUT_REDIRECT_URL = 'home'
 
 
-# Email
-# https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
-
-MAILERS = {
-    'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
-    },
-}
+# Email: this app never sends email, so there are no email settings.

@@ -11,6 +11,8 @@ Built with Python + Django, SQLite, Tailwind CSS (CDN) and Leaflet + OpenStreetM
 
 > ⚠️ All demo data is **SIMULATED**. This app does not contact real emergency services. In a real emergency, call **112**.
 
+**Live demo:** https://webversegotham.vercel.app/ (how it's deployed: **[DEPLOY.md](DEPLOY.md)**)
+
 For how the code works, judge Q&A and the demo script, see **[EXPLAIN.md](EXPLAIN.md)**.
 
 ---
@@ -58,7 +60,7 @@ After pulling new code from GitHub, also run `python manage.py migrate` in case 
 |---|---|---|---|
 | Control Room | `control` | `demo1234` | `/control/` |
 | Responder (crews AMB-01 and FT-02) | `responder1` | `demo1234` | `/responder/` |
-| Admin (everything) | `admin` | `admin1234` | `/admin/` |
+| Admin (everything) | `admin` | `admin1234` (laptop only; the live site uses a secret password) | `/admin/` |
 
 Citizens don't need to log in. Staff log in at **/login/**, or use the "Staff login" link in the menu.
 

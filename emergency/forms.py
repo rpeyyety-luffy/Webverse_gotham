@@ -1,5 +1,6 @@
 """Forms check what people type before anything is saved."""
 from django import forms
+from django.conf import settings
 
 from .models import INCIDENT_STATUS_CHOICES, SEVERITY_CHOICES, Incident, Resource
 
@@ -38,6 +39,8 @@ class ReportForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         """Add the same Tailwind look to every visible input."""
         super().__init__(*args, **kwargs)
+        if not settings.ALLOW_PHOTO_UPLOADS:
+            del self.fields['photo']  # live site: no disk to keep photos, so no photo field
         for field in self.fields.values():
             if not isinstance(field.widget, forms.HiddenInput):
                 field.widget.attrs['class'] = INPUT_CLASSES

@@ -61,8 +61,13 @@
       {{ form.people_affected }} {{ form.people_affected.errors }}
     </div>
     <div>
-      <label class="block font-semibold mb-1">{{ form.photo.label }}</label>
-      {{ form.photo }} {{ form.photo.errors }}
+      <label class="block font-semibold mb-1">Photo (optional)</label>
+      {% if form.photo %}
+        {{ form.photo }} {{ form.photo.errors }}
+      {% else %}
+        <!-- Live demo site: there is no storage for photos (works when run locally) -->
+        <p class="text-slate-400 text-sm">Photo upload is turned off on the online demo.</p>
+      {% endif %}
     </div>
     <div>
       <label class="block font-semibold mb-1">{{ form.reporter_name.label }}</label>

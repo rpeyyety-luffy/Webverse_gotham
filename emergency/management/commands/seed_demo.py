@@ -1,4 +1,5 @@
 """Fills the database with SIMULATED Pune demo data. Run: python manage.py seed_demo"""
+import os
 from datetime import timedelta
 
 from django.contrib.auth.models import Group, User
@@ -158,7 +159,8 @@ class Command(BaseCommand):
         admin, _ = User.objects.get_or_create(username='admin')
         admin.is_staff = True        # can open /admin/
         admin.is_superuser = True    # can do everything
-        admin.set_password('admin1234')  # set_password stores a safe hash, not plain text
+        # Live site: use a secret password from DEMO_ADMIN_PASSWORD, so the public can't log in as admin
+        admin.set_password(os.environ.get('DEMO_ADMIN_PASSWORD', 'admin1234'))  # stores a safe hash
         admin.save()
 
         control, _ = User.objects.get_or_create(username='control')

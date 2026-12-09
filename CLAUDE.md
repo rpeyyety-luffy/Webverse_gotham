@@ -99,6 +99,8 @@ citizen's tracking page updates → citizen sees nearest shelter + safety tips f
 ## Tech stack (keep it exactly this)
 - Python 3 + **Django** (backend, auth, admin)
 - **SQLite** (default Django DB)
+  - Exception (team decision): the live Vercel site uses hosted PostgreSQL (Neon) via `DATABASE_URL`,
+    because SQLite can't keep data on Vercel. Laptops still use SQLite. See DEPLOY.md.
 - Django templates + **Tailwind CSS via CDN** (no npm, no build step)
 - **Leaflet.js + OpenStreetMap** via CDN for maps (no API keys)
 - Small vanilla JavaScript only for: map, "use my location", polling, alarm sound, text-to-speech
