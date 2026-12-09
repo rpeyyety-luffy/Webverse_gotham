@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}WEBVERSE – Pune Emergency Help{% endblock %}</title>
+  <!-- Tailwind CSS from CDN: no npm, no build step -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  {% block head %}{% endblock %}
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+
+  <!-- Top navigation bar -->
+  <header class="bg-blue-950 border-b border-blue-900 sticky top-0 z-50">
+    <nav class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center gap-x-5 gap-y-2">
+      <a href="/" class="text-xl font-extrabold tracking-wide">WEB<span class="text-red-500">VERSE</span></a>
+      <!-- Placeholder links: these pages are built in the next phase -->
+      <a href="/report/" class="text-slate-300 hover:text-white">Report</a>
+      <a href="/track/" class="text-slate-300 hover:text-white">Track</a>
+      <a href="/shelters/" class="text-slate-300 hover:text-white">Shelters</a>
+      <a href="/safety/" class="text-slate-300 hover:text-white">Safety</a>
+      <a href="/control/" class="text-slate-300 hover:text-white">Control Room</a>
+      <!-- tel: link opens the phone dialler on mobiles -->
+      <a href="tel:112" class="ml-auto bg-red-600 hover:bg-red-700 text-white font-bold px-4 py-2 rounded-lg">
+        📞 Call 112
+      </a>
+    </nav>
+  </header>
+
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-6">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="bg-blue-950 border-t border-blue-900 text-center text-sm text-slate-300 py-4 px-4">
+    <p class="font-semibold text-yellow-400">Demo data is simulated. In a real emergency call 112.</p>
+    <p class="mt-1">WEBVERSE · WebVerse26 Hackathon · Pune</p>
+  </footer>
+
+  {% block scripts %}{% endblock %}
+</body>
+</html>

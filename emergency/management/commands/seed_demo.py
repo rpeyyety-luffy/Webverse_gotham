@@ -1,0 +1,285 @@
+"""Fills the database with SIMULATED Pune demo data. Run: python manage.py seed_demo"""
+from datetime import timedelta
+
+from django.contrib.auth.models import Group, User
+from django.core.management.base import BaseCommand
+from django.utils import timezone
+
+from emergency.models import (Assignment, EmergencyContact, Incident, IncidentUpdate,
+                              Resource, SafetyGuide, Shelter)
+
+# Approximate centre of each Pune locality (latitude, longitude)
+AREAS = {
+    'Kothrud': (18.5074, 73.8077),
+    'Shivajinagar': (18.5308, 73.8475),
+    'Swargate': (18.5018, 73.8636),
+    'Hadapsar': (18.5089, 73.9260),
+    'Baner': (18.5590, 73.7868),
+    'Bibwewadi': (18.4690, 73.8640),
+    'Sinhagad Road': (18.4800, 73.8200),
+    'Katraj': (18.4529, 73.8652),
+}
+
+# (code, kind, area, status)
+RESOURCES = [
+    ('AMB-01', 'Ambulance', 'Kothrud', 'Available'),
+    ('AMB-02', 'Ambulance', 'Shivajinagar', 'Available'),
+    ('AMB-03', 'Ambulance', 'Hadapsar', 'Available'),
+    ('AMB-04', 'Ambulance', 'Katraj', 'Available'),
+    ('FT-01', 'Fire Truck', 'Swargate', 'Available'),
+    ('FT-02', 'Fire Truck', 'Baner', 'Available'),
+    ('FT-03', 'Fire Truck', 'Bibwewadi', 'Available'),
+    ('RES-01', 'Rescue Team', 'Sinhagad Road', 'Available'),
+    ('RES-02', 'Rescue Team', 'Shivajinagar', 'Available'),
+    ('POL-01', 'Police', 'Kothrud', 'Available'),
+    ('POL-02', 'Police', 'Hadapsar', 'Offline'),
+    ('BOAT-01', 'Boat Team', 'Sinhagad Road', 'Available'),
+]
+
+# (name, area, capacity, occupancy, facilities, is_open, suitable_for)
+SHELTERS = [
+    ('Kothrud Municipal School (SIMULATED)', 'Kothrud', 300, 40, 'Water, Food, First aid, Toilets', True,
+     'Flood,Fire,Earthquake,Building Collapse,Gas Leak/Industrial,Other'),
+    ('Shivajinagar Community Hall (SIMULATED)', 'Shivajinagar', 200, 150, 'Water, Food, Beds', True,
+     'Flood,Fire,Gas Leak/Industrial,Other'),
+    ('Swargate Sports Stadium (SIMULATED)', 'Swargate', 1000, 120, 'Water, Food, Medical camp, Toilets', True,
+     'Earthquake,Building Collapse,Flood,Fire,Landslide,Other'),
+    ('Hadapsar Marriage Hall (SIMULATED)', 'Hadapsar', 250, 0, 'Water, Toilets', True,
+     'Flood,Fire,Gas Leak/Industrial,Other'),
+    ('Baner High School (SIMULATED)', 'Baner', 400, 0, 'Water, Food, First aid', False,
+     'Flood,Earthquake,Landslide,Other'),
+    ('Katraj Community Centre (SIMULATED)', 'Katraj', 350, 60, 'Water, Food, First aid, Beds', True,
+     'Landslide,Flood,Earthquake,Building Collapse,Other'),
+]
+
+# (category, severity, area, landmark, description, status, minutes_ago, resource_code_or_None)
+INCIDENTS = [
+    ('Fire', 'Critical', 'Kothrud', 'Near Kothrud Depot',
+     'Fire spreading in a 3-storey shop building, people trapped on top floor.', 'En route', 25, 'FT-02'),
+    ('Road Accident', 'High', 'Swargate', 'Swargate bus stand junction',
+     'Bus and car collision, 4 people injured.', 'Resource Assigned', 15, 'AMB-02'),
+    ('Flood', 'High', 'Sinhagad Road', 'Near Vitthalwadi bridge',
+     'Water entering ground-floor homes after heavy rain.', 'Verified', 40, None),
+    ('Medical', 'Medium', 'Baner', 'Baner Road, near bus stop',
+     'Elderly man fainted on the footpath, breathing.', 'Reported', 5, None),
+    ('Gas Leak/Industrial', 'High', 'Hadapsar', 'Hadapsar industrial area',
+     'Strong gas smell from a factory, workers evacuating.', 'Arrived', 60, 'AMB-03'),
+    ('Building Collapse', 'Critical', 'Katraj', 'Old wada near Katraj lake',
+     'Part of an old building collapsed, 2 people may be under debris.', 'Resource Assigned', 30, 'RES-01'),
+    ('Landslide', 'Medium', 'Katraj', 'Katraj ghat road',
+     'Small landslide blocking one lane, no injuries seen.', 'Resolved', 300, 'RES-02'),
+    ('Fire', 'Low', 'Bibwewadi', 'Garbage dump behind market',
+     'Smoke from burning garbage.', 'False alarm', 120, None),
+]
+
+# The status steps an incident goes through, in order
+STATUS_ORDER = ['Reported', 'Verified', 'Resource Assigned', 'En route', 'Arrived', 'Resolved']
+
+# Which assignment status matches each incident status
+ASSIGNMENT_STATUS_FOR = {
+    'Resource Assigned': 'Assigned', 'En route': 'En route', 'Arrived': 'Arrived', 'Resolved': 'Completed',
+}
+
+# category: (before, during, after) – one tip per line
+SAFETY_GUIDES = {
+    'Fire': (
+        'Keep a fire extinguisher at home.\nDo not overload electrical sockets.\nKnow your exit routes.',
+        'Call 101 or 112.\nStay low under the smoke.\nDo not use lifts.\nIf clothes catch fire: stop, drop and roll.',
+        'Do not go back inside until officials say it is safe.\nGet burns checked by a doctor.',
+    ),
+    'Flood': (
+        'Keep documents in waterproof bags.\nKnow the nearest shelter on high ground.',
+        'Move to higher floors or higher ground.\nDo not walk or drive through flood water.\nSwitch off electricity.',
+        'Drink only boiled or bottled water.\nStay away from fallen power lines.',
+    ),
+    'Earthquake': (
+        'Fix heavy furniture to walls.\nKeep an emergency kit ready.',
+        'Drop, cover and hold on.\nStay away from windows.\nIf outside, move to an open area.',
+        'Expect aftershocks.\nCheck for gas leaks.\nDo not enter damaged buildings.',
+    ),
+    'Road Accident': (
+        'Wear a helmet and seat belt.\nKeep a first aid kit in your vehicle.',
+        'Call 108 or 112.\nTurn on hazard lights.\nDo not move injured people unless there is danger.',
+        'Note vehicle numbers and witnesses.\nGet a medical check-up.',
+    ),
+    'Building Collapse': (
+        'Report large cracks in old buildings to the municipality.',
+        'Get out quickly if you can.\nIf trapped, cover your mouth and tap on pipes to signal.',
+        'Stay away from damaged structures.\nFollow rescue team instructions.',
+    ),
+    'Landslide': (
+        'Avoid building near steep slopes.\nWatch for new cracks in the ground.',
+        'Move away from the path of the slide.\nRun to higher, stable ground.',
+        'Stay away from the slide area.\nReport broken roads and lines.',
+    ),
+    'Medical': (
+        'Keep emergency numbers and medicines list handy.\nLearn basic CPR.',
+        'Call 108 or 112.\nKeep the person still and comfortable.\nStart CPR if they are not breathing.',
+        'Share medical history with the doctors.\nFollow up with a hospital visit.',
+    ),
+    'Gas Leak/Industrial': (
+        'Know the evacuation route of your area.\nKeep windows openable.',
+        'Do not switch on lights or use flames.\nCover nose and mouth with a wet cloth.\nMove upwind, away from the smell.',
+        'Return only when officials say it is safe.\nSee a doctor if you feel dizzy or breathless.',
+    ),
+    'Other': (
+        'Keep an emergency kit: water, torch, medicines, documents.',
+        'Stay calm and call 112.\nFollow instructions from officials.',
+        'Check on neighbours, especially the elderly.',
+    ),
+}
+
+CONTACTS = [
+    ('National Emergency', '112', 'Single number for police, fire and ambulance'),
+    ('Fire Brigade', '101', 'Fire emergencies'),
+    ('Ambulance', '108', 'Medical emergencies'),
+    ('Police', '100', 'Police help'),
+]
+
+
+class Command(BaseCommand):
+    help = 'Delete old demo data and load SIMULATED Pune demo data.'
+
+    def handle(self, *args, **options):
+        """Run all the seeding steps in order."""
+        self.clear_old_data()
+        users = self.create_users()
+        self.create_resources()
+        self.create_shelters()
+        self.create_incidents(users['control'])
+        self.create_safety_info()
+        self.stdout.write(self.style.SUCCESS('SIMULATED demo data loaded.'))
+
+    def clear_old_data(self):
+        """Delete all old demo rows so the command can be run again safely."""
+        # Deleting incidents and resources also deletes their assignments and updates
+        Incident.objects.all().delete()
+        Resource.objects.all().delete()
+        Shelter.objects.all().delete()
+        SafetyGuide.objects.all().delete()
+        EmergencyContact.objects.all().delete()
+
+    def create_users(self):
+        """Create the two groups and the three demo users."""
+        control_group, _ = Group.objects.get_or_create(name='control_room')
+        responder_group, _ = Group.objects.get_or_create(name='responder')
+
+        admin, _ = User.objects.get_or_create(username='admin')
+        admin.is_staff = True        # can open /admin/
+        admin.is_superuser = True    # can do everything
+        admin.set_password('admin1234')  # set_password stores a safe hash, not plain text
+        admin.save()
+
+        control, _ = User.objects.get_or_create(username='control')
+        control.set_password('demo1234')
+        control.save()
+        control.groups.add(control_group)
+
+        responder, _ = User.objects.get_or_create(username='responder1')
+        responder.set_password('demo1234')
+        responder.save()
+        responder.groups.add(responder_group)
+
+        return {'admin': admin, 'control': control, 'responder': responder}
+
+    def create_resources(self):
+        """Create the emergency vehicles and teams."""
+        for i, (code, kind, area, status) in enumerate(RESOURCES):
+            lat, lon = AREAS[area]
+            Resource.objects.create(
+                code=code,
+                kind=kind,
+                station_name=f'{area} Station (SIMULATED)',
+                latitude=lat + 0.004,  # small shift so markers don't sit on the area centre
+                longitude=lon - 0.003,
+                status=status,
+                phone=f'+91-20-0000-{i + 1:04d}',  # fake number
+            )
+
+    def create_shelters(self):
+        """Create the shelters."""
+        for name, area, capacity, occupancy, facilities, is_open, suitable_for in SHELTERS:
+            lat, lon = AREAS[area]
+            Shelter.objects.create(
+                name=name,
+                address=f'{area}, Pune (SIMULATED)',
+                latitude=lat - 0.003,
+                longitude=lon + 0.004,
+                capacity=capacity,
+                current_occupancy=occupancy,
+                facilities=facilities,
+                contact='+91-20-1111-0000',  # fake number
+                is_open=is_open,
+                suitable_for=suitable_for,
+            )
+
+    def create_incidents(self, control_user):
+        """Create sample incidents with their timeline and any assignment."""
+        now = timezone.now()
+        for category, severity, area, landmark, description, status, minutes_ago, resource_code in INCIDENTS:
+            lat, lon = AREAS[area]
+            incident = Incident.objects.create(
+                category=category,
+                severity=severity,
+                latitude=lat,
+                longitude=lon,
+                location_text=f'{landmark}, {area}',
+                description=f'[SIMULATED] {description}',
+                status=status,
+                is_verified=status not in ('Reported', 'False alarm'),
+            )
+            # created_at is filled automatically with "now", so move it back in time with update()
+            created = now - timedelta(minutes=minutes_ago)
+            Incident.objects.filter(pk=incident.pk).update(created_at=created)
+
+            self.create_timeline(incident, status, control_user, created)
+
+            if resource_code:
+                self.create_assignment(incident, resource_code, status, control_user, created)
+
+    def create_timeline(self, incident, final_status, control_user, created):
+        """Add one timeline row for each status step the incident has passed."""
+        if final_status == 'False alarm':
+            steps = ['Reported', 'False alarm']
+        else:
+            # e.g. 'En route' -> ['Reported', 'Verified', 'Resource Assigned', 'En route']
+            steps = STATUS_ORDER[:STATUS_ORDER.index(final_status) + 1]
+
+        for i, step in enumerate(steps):
+            update = IncidentUpdate.objects.create(
+                incident=incident,
+                status=step,
+                note='Report received from citizen.' if step == 'Reported' else '',
+                by=None if step == 'Reported' else control_user,  # citizens have no user account
+            )
+            # Space the steps 2 minutes apart, starting at the time of the report
+            IncidentUpdate.objects.filter(pk=update.pk).update(created_at=created + timedelta(minutes=2 * i))
+
+    def create_assignment(self, incident, resource_code, incident_status, control_user, created):
+        """Assign a resource and set its status to match the incident."""
+        resource = Resource.objects.get(code=resource_code)
+        assignment_status = ASSIGNMENT_STATUS_FOR[incident_status]
+        Assignment.objects.create(
+            incident=incident,
+            resource=resource,
+            assigned_by=control_user,
+            status=assignment_status,
+            completed_at=created + timedelta(minutes=90) if assignment_status == 'Completed' else None,
+        )
+        # A finished job frees the resource; otherwise it is busy with this incident
+        if assignment_status == 'Completed':
+            resource.status = 'Available'
+        elif assignment_status == 'En route':
+            resource.status = 'En route'
+        elif assignment_status == 'Arrived':
+            resource.status = 'Busy'  # on site, working
+        else:
+            resource.status = 'Assigned'
+        resource.save()
+
+    def create_safety_info(self):
+        """Create the safety guides and emergency phone numbers."""
+        for category, (before, during, after) in SAFETY_GUIDES.items():
+            SafetyGuide.objects.create(category=category, before=before, during=during, after=after)
+        for name, number, description in CONTACTS:
+            EmergencyContact.objects.create(name=name, number=number, description=description)
