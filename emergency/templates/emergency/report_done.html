@@ -6,7 +6,9 @@
 <section class="max-w-lg mx-auto text-center py-4">
   <div class="w-16 h-16 mx-auto rounded-full bg-green-100 text-green-700 text-3xl grid place-items-center">✓</div>
   <h1 class="page-title mt-4">Your report has been sent</h1>
-  <p class="muted mt-2">The Control Room will check it and send help. Save this code to track your report.</p>
+  <p class="muted mt-2">
+    {% if incident.assignments.exists %}Suitable help has been dispatched. Track it below for its live status and ETA.{% else %}The Control Room will check your report and arrange help. Save this code to track it.{% endif %}
+  </p>
 
   <div class="card mt-6 py-6 px-4">
     <div class="eyebrow">Your incident code</div>

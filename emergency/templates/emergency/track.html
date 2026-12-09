@@ -7,6 +7,10 @@
     <!-- Reload this page every 10 seconds to show new updates (stops once resolved) -->
     <meta http-equiv="refresh" content="10">
   {% endif %}
+  {% if response_map %}
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  {% endif %}
 {% endblock %}
 
 {% block content %}
@@ -60,7 +64,9 @@
             {% endfor %}
           </ul>
           <p class="text-xs muted mt-2">Approx. time = straight-line distance at 30 km/h. Real time depends on traffic.</p>
+          <div id="response-map" class="map h-72 mt-4" aria-label="Map showing the incident and dispatched help"></div>
         </section>
+        {{ response_map|json_script:"response-map-data" }}
       {% endif %}
 
     </div>
@@ -90,5 +96,31 @@
   {% if auto_refresh %}
     <p class="text-xs muted mt-6">This page refreshes automatically every 10 seconds.</p>
   {% endif %}
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if response_map %}
+<script>
+  const responseData = JSON.parse(document.getElementById('response-map-data').textContent);
+  const responseMap = L.map('response-map').setView(
+    [responseData.incident.latitude, responseData.incident.longitude], 13
+  );
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(responseMap);
+  const incidentPoint = [responseData.incident.latitude, responseData.incident.longitude];
+  L.marker(incidentPoint).addTo(responseMap).bindPopup('Reported emergency').openPopup();
+  const bounds = [incidentPoint];
+  responseData.resources.forEach((resource) => {
+    const point = [resource.latitude, resource.longitude];
+    bounds.push(point);
+    L.marker(point).addTo(responseMap).bindPopup(
+      `${resource.kind}: ${resource.status === 'Arrived' ? 'arrived' : `about ${resource.eta_minutes} min away`}`
+    );
+    L.polyline([point, incidentPoint], {color: '#2563eb', dashArray: '7 8'}).addTo(responseMap);
+  });
+  if (bounds.length > 1) responseMap.fitBounds(bounds, {padding: [32, 32]});
+</script>
 {% endif %}
 {% endblock %}

@@ -15,7 +15,7 @@ from .forms import AssignForm, ReportForm, ResourceStatusForm, StatusForm
 from .hazard_ai import MAX_IMAGE_BYTES, MAX_IMAGES, ai_is_enabled, analyze_hazard
 from .models import (CATEGORY_CHOICES, INCIDENT_STATUS_CHOICES, SEVERITY_CHOICES, Assignment,
                      EmergencyContact, Incident, IncidentUpdate, Resource, SafetyGuide, Shelter)
-from .utils import (NEXT_STEP, PUNE_AREAS, approx_eta_minutes, assign_resource, auto_severity,
+from .utils import (NEXT_STEP, PUNE_AREAS, approx_eta_minutes, assign_resource, auto_dispatch_resources, auto_severity,
                     change_incident_status, find_possible_duplicates, haversine_km, nearest_area,
                     nearest_shelters, responder_update, suggest_resources)
 
@@ -68,6 +68,8 @@ def home(request):
 
             # First row of the timeline
             IncidentUpdate.objects.create(incident=incident, status='Reported', note=note)
+            # Send the nearest suitable unit of each required kind immediately.
+            auto_dispatch_resources(incident)
             return redirect('report_done', code=incident.code)
         start_step = 'details'  # form had errors: go straight back to the details step
     else:
@@ -172,6 +174,8 @@ def track(request, code=None):
                 'kind': resource.kind,
                 'status': assignment.status,
                 'eta_minutes': approx_eta_minutes(distance),
+                'latitude': resource.latitude,
+                'longitude': resource.longitude,
             })
         # Connects Feature 1 to Feature 3: where to go, and what to do
         nearby_shelters = nearest_shelters(incident.latitude, incident.longitude, incident.category)
@@ -181,6 +185,10 @@ def track(request, code=None):
         'code': code,
         'incident': incident,
         'help_on_way': help_on_way,
+        'response_map': {
+            'incident': {'latitude': incident.latitude, 'longitude': incident.longitude},
+            'resources': help_on_way,
+        } if incident and help_on_way else None,
         'nearby_shelters': nearby_shelters,
         'guide': guide,
         'auto_refresh': incident is not None and incident.status not in FINAL_STATUSES,

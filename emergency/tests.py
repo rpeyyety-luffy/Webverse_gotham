@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from .hazard_ai import check_ai_answer
 from .models import Incident, Resource, Shelter
-from .utils import (approx_eta_minutes, assign_resource, auto_severity, change_incident_status,
+from .utils import (approx_eta_minutes, assign_resource, auto_dispatch_resources, auto_severity, change_incident_status,
                     find_possible_duplicates, haversine_km, nearest_area, nearest_shelters,
                     resource_kinds_for, responder_update, suggest_resources)
 
@@ -107,6 +107,15 @@ class ResourceFlowTests(TestCase):
         self.assertEqual(self.near.status, 'Assigned')
         self.assertEqual(self.incident.status, 'Resource Assigned')
         self.assertEqual(self.incident.updates.count(), 1)
+
+    def test_auto_dispatches_nearest_unit_for_each_required_kind(self):
+        ambulance = Resource.objects.create(code='AMB-1', kind='Ambulance', station_name='E',
+                                            latitude=18.5080, longitude=73.8077)
+        dispatched = auto_dispatch_resources(self.incident)
+        self.assertEqual({resource.code for resource in dispatched}, {'FT-1', 'AMB-1'})
+        ambulance.refresh_from_db()
+        self.assertEqual(ambulance.status, 'Assigned')
+        self.assertEqual(self.incident.assignments.count(), 2)
 
     def test_resolving_frees_the_resource(self):
         assign_resource(self.incident, self.near, self.user)

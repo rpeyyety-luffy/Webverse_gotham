@@ -108,6 +108,22 @@ def suggest_resources(incident, limit=5):
     return suggestions[:limit]  # only the first few
 
 
+def auto_dispatch_resources(incident, user=None):
+    """Assign the closest available unit for every type needed by an incident."""
+    from .models import Resource
+
+    dispatched = []
+    for kind in resource_kinds_for(incident.category):
+        candidates = Resource.objects.filter(status='Available', kind=kind)
+        nearest = min(candidates, key=lambda resource: haversine_km(
+            incident.latitude, incident.longitude, resource.latitude, resource.longitude,
+        ), default=None)
+        if nearest:
+            assign_resource(incident, nearest, user)
+            dispatched.append(nearest)
+    return dispatched
+
+
 # ---------- Changing things (every change also adds a timeline row) ----------
 
 # When the incident reaches this status, its active assignments and resources change to match:

@@ -2,13 +2,11 @@
   Before / during / after tips. Use: {% include "emergency/safety_tips.html" with guide=guide %}
   "During" is highlighted in red because it matters most in an emergency.
 {% endcomment %}
-<div class="grid md:grid-cols-3 gap-4">
-  {% for title, tips in guide.sections %}
-    <section class="card p-5 {% if title == 'During' %}border-red-300 ring-1 ring-red-200{% endif %}">
-      <h3 class="font-bold text-lg {% if title == 'During' %}text-red-700{% endif %}">{{ title }}</h3>
-      <ul class="list-disc ml-5 mt-2 grid gap-1.5 text-slate-700">
-        {% for tip in tips %}<li>{{ tip }}</li>{% endfor %}
-      </ul>
-    </section>
-  {% endfor %}
-</div>
+<section class="card p-5 border-red-300 ring-1 ring-red-200 max-w-3xl">
+  <p class="text-sm font-semibold text-red-700">Do these things now</p>
+  <ul class="list-disc ml-5 mt-2 grid gap-2 text-slate-700">
+    {% for title, tips in guide.sections %}
+      {% if title == 'During' %}{% for tip in tips %}<li>{{ tip }}</li>{% endfor %}{% endif %}
+    {% endfor %}
+  </ul>
+</section>
