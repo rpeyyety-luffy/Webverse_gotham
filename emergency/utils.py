@@ -448,6 +448,18 @@ def threat_level():
     return {'level': level, 'reasons': critical_reasons + elevated_reasons}
 
 
+def city_status():
+    """Public version of threat_level(): the level and its top reason, with no incident codes."""
+    threat = threat_level()
+    if not threat['reasons']:
+        return {'level': threat['level'], 'reason': 'No major emergencies right now'}
+    reason = threat['reasons'][0]
+    if reason.endswith('has no resource'):  # e.g. "INC-0009 (Critical) has no resource"
+        severity = reason.split('(')[1].split(')')[0]  # the word between the brackets
+        reason = f'A {severity} emergency is waiting for a response team'  # hide the code (may be unverified)
+    return {'level': threat['level'], 'reason': reason}
+
+
 def resources_by_kind():
     """For each resource kind: how many are Available, Deployed (on a job) and in total."""
     from .models import RESOURCE_KIND_CHOICES, Resource

@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from .hazard_ai import check_ai_answer
 from .models import Incident, Resource, Shelter
-from .utils import (AWAITING_RESOURCE, approx_eta_minutes, assign_resource, auto_dispatch_resources, auto_severity,
+from .utils import (AWAITING_RESOURCE, approx_eta_minutes, city_status, assign_resource, auto_dispatch_resources, auto_severity,
                     busy_resources_for, change_incident_status, command_centre_data, find_possible_duplicates,
                     haversine_km, is_lower_priority, nearest_area, nearest_shelters, reallocate_resource,
                     resource_kinds_for, resources_by_kind, responder_update, suggest_resources, threat_level,
@@ -344,6 +344,18 @@ class ThreatLevelTests(TestCase):
     def test_uncovered_high_is_critical(self):
         incident = make_incident('High')
         self.assertEqual(threat_level(), {'level': 'CRITICAL', 'reasons': [f'{incident.code} (High) has no resource']})
+
+    def test_city_status_hides_incident_code(self):
+        incident = make_incident('High')
+        self.assertEqual(city_status(), {'level': 'CRITICAL', 'reason': 'A High emergency is waiting for a response team'})
+        for url in [reverse('home'), reverse('alerts')]:  # the badge is in the HTML, without JavaScript
+            html = self.client.get(url).content.decode()
+            self.assertIn('City status:', html)
+            self.assertIn('CRITICAL', html)
+            self.assertNotIn(incident.code, html)
+
+    def test_city_status_normal(self):
+        self.assertEqual(city_status(), {'level': 'NORMAL', 'reason': 'No major emergencies right now'})
 
     def test_closed_incidents_are_ignored(self):
         make_incident('Critical', status='Resolved')

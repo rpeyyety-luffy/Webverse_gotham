@@ -17,9 +17,9 @@ from .models import (CATEGORY_CHOICES, INCIDENT_STATUS_CHOICES, SEVERITY_CHOICES
                      EmergencyContact, Incident, IncidentUpdate, Resource, SafetyGuide, Shelter)
 from .utils import (AWAITING_RESOURCE, FINAL_STATUSES, FINISHED_JOB_STATUSES, NEXT_STEP, PUNE_AREAS,
                     active_job_of, approx_eta_minutes, assign_resource, auto_severity,
-                    busy_resources_for, change_incident_status, command_centre_data, find_possible_duplicates,
-                    haversine_km, nearest_area, nearest_shelters, reallocate_resource, responder_update,
-                    suggest_resources)
+                    busy_resources_for, change_incident_status, city_status, command_centre_data,
+                    find_possible_duplicates, haversine_km, nearest_area, nearest_shelters,
+                    reallocate_resource, responder_update, suggest_resources)
 
 # Icon shown next to each emergency type (home page chips, safety buttons, alerts)
 CATEGORY_ICONS = {
@@ -86,6 +86,7 @@ def home(request):
         'start_step': start_step,
         'categories': [(value, CATEGORY_ICONS[value]) for value, label in CATEGORY_CHOICES],
         'ai_enabled': ai_is_enabled(),
+        'city_status': city_status(),  # public badge: level + top reason, no incident codes
     })
 
 
@@ -277,7 +278,9 @@ def alerts(request):
 
     # The map only needs these fields (dates can't go into JSON directly)
     map_points = [{k: a[k] for k in ('category', 'severity', 'area', 'lat', 'lon')} for a in alert_list]
-    return render(request, 'emergency/alerts.html', {'alerts': alert_list, 'map_points': map_points})
+    return render(request, 'emergency/alerts.html', {
+        'alerts': alert_list, 'map_points': map_points, 'city_status': city_status(),
+    })
 
 
 # =====================  LOGIN AND ROLES  =====================
