@@ -23,6 +23,8 @@ from .utils import (AWAITING_RESOURCE, FINAL_STATUSES, FINISHED_JOB_STATUSES, NE
 
 # Icon shown next to each emergency type (home page chips, safety buttons, alerts)
 CATEGORY_ICONS = {
+    'Cyclone': '🌀', 'Tsunami': '🌊', 'Wildfire': '🔥', 'Volcanic Eruption': '🌋',
+    'Severe Storm': '⛈️', 'Heatwave': '🌡️', 'Pandemic': '🦠',
     'Fire': '🔥', 'Flood': '🌊', 'Earthquake': '🌍', 'Road Accident': '🚗',
     'Building Collapse': '🏚️', 'Landslide': '⛰️', 'Medical': '🚑',
     'Gas Leak/Industrial': '☣️', 'Other': '❗',
@@ -512,7 +514,10 @@ def control_reallocate(request, code):
 @control_room_required
 def control_command(request):
     """S.H.I.E.L.D. Emergency Command Centre: threat level and shortages (app.js fills it every 5 s)."""
-    return render(request, 'emergency/control_command.html')
+    global_categories = {'Cyclone', 'Tsunami', 'Wildfire', 'Volcanic Eruption', 'Severe Storm', 'Heatwave', 'Pandemic'}
+    return render(request, 'emergency/control_command.html', {
+        'global_threats': [(category, CATEGORY_ICONS[category]) for category, _ in CATEGORY_CHOICES if category in global_categories],
+    })
 
 
 @control_room_required

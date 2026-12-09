@@ -13,6 +13,13 @@ CATEGORY_CHOICES = [
     ('Landslide', 'Landslide'),
     ('Medical', 'Medical'),
     ('Gas Leak/Industrial', 'Gas Leak/Industrial'),
+    ('Cyclone', 'Cyclone'),
+    ('Tsunami', 'Tsunami'),
+    ('Wildfire', 'Wildfire'),
+    ('Volcanic Eruption', 'Volcanic Eruption'),
+    ('Severe Storm', 'Severe Storm'),
+    ('Heatwave', 'Heatwave'),
+    ('Pandemic', 'Pandemic'),
     ('Other', 'Other'),
 ]
 

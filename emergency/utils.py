@@ -10,7 +10,7 @@ CRITICAL_WORDS = ['trapped', 'unconscious', 'not breathing', 'fire spreading', '
 HIGH_WORDS = ['injured', 'bleeding', 'smoke', 'gas smell', 'water entering']
 
 # These categories are always at least High, even with no keywords
-ALWAYS_HIGH_CATEGORIES = ['Fire', 'Building Collapse']
+ALWAYS_HIGH_CATEGORIES = ['Fire', 'Building Collapse', 'Cyclone', 'Tsunami', 'Wildfire', 'Volcanic Eruption']
 
 # An incident with one of these statuses is closed (no more help needed)
 FINAL_STATUSES = ['Resolved', 'False alarm']
@@ -83,6 +83,13 @@ KINDS_FOR_CATEGORY = {
     'Landslide': ['Rescue Team', 'Ambulance'],
     'Medical': ['Ambulance'],
     'Gas Leak/Industrial': ['Fire Truck', 'Ambulance'],
+    'Cyclone': ['Rescue Team', 'Boat Team', 'Ambulance'],
+    'Tsunami': ['Boat Team', 'Rescue Team', 'Ambulance'],
+    'Wildfire': ['Fire Truck', 'Rescue Team', 'Ambulance'],
+    'Volcanic Eruption': ['Rescue Team', 'Ambulance'],
+    'Severe Storm': ['Rescue Team', 'Fire Truck', 'Ambulance'],
+    'Heatwave': ['Ambulance'],
+    'Pandemic': ['Ambulance'],
     'Other': ['Police', 'Rescue Team'],
 }
 

@@ -87,6 +87,9 @@ class EtaAndKindsTests(TestCase):
     def test_fire_needs_fire_truck_first(self):
         self.assertEqual(resource_kinds_for('Fire')[0], 'Fire Truck')
 
+    def test_cyclone_recommends_rescue_and_boat_teams(self):
+        self.assertEqual(resource_kinds_for('Cyclone')[:2], ['Rescue Team', 'Boat Team'])
+
 
 class ResourceFlowTests(TestCase):
     def setUp(self):

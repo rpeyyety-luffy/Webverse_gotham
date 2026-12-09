@@ -48,6 +48,16 @@
     </div>
   </section>
 
+  <section class="rounded-2xl bg-slate-900 border border-cyan-900 p-4 mt-4">
+    <h2 class="text-sm font-bold tracking-widest text-cyan-300">GLOBAL THREAT COVERAGE</h2>
+    <p class="text-sm text-slate-400 mt-1">New reports of these large-scale hazards appear in the live incident lists and map above.</p>
+    <div class="flex flex-wrap gap-2 mt-3">
+      {% for category, icon in global_threats %}
+        <span class="rounded-full border border-slate-700 bg-slate-800 px-3 py-1.5 text-sm font-semibold">{{ icon }} {{ category }}</span>
+      {% endfor %}
+    </div>
+  </section>
+
   <div class="grid lg:grid-cols-2 gap-4 mt-4">
     <!-- 3. Resources by kind -->
     <section class="rounded-2xl bg-slate-900 border border-slate-800 p-4">

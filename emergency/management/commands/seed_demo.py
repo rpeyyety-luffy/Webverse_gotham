@@ -139,6 +139,41 @@ SAFETY_GUIDES = {
         'Do not switch on lights or use flames.\nCover nose and mouth with a wet cloth.\nMove upwind, away from the smell.',
         'Return only when officials say it is safe.\nSee a doctor if you feel dizzy or breathless.',
     ),
+    'Cyclone': (
+        'Know your local evacuation route and keep an emergency kit ready.',
+        'Stay indoors away from windows. Follow official evacuation instructions and do not enter flood water.',
+        'Wait for official clearance before returning. Keep away from damaged power lines.',
+    ),
+    'Tsunami': (
+        'Learn evacuation routes to high ground and keep a go-bag ready.',
+        'Move immediately to high ground after an official warning or strong coastal earthquake. Do not wait to watch the sea.',
+        'Stay away from the coast until officials say it is safe; more waves may follow.',
+    ),
+    'Wildfire': (
+        'Keep vegetation and flammable items away from buildings.',
+        'Evacuate early if told to do so. Stay low from smoke and cover your nose and mouth.',
+        'Do not return until officials say it is safe. Watch for hot spots and damaged lines.',
+    ),
+    'Volcanic Eruption': (
+        'Know evacuation zones and keep masks, water, and medicines ready.',
+        'Follow evacuation orders. Stay indoors during ashfall and avoid river valleys.',
+        'Wear a mask when cleaning ash and avoid damaged buildings.',
+    ),
+    'Severe Storm': (
+        'Secure loose outdoor items and keep a torch and charged phone ready.',
+        'Shelter indoors away from windows. Avoid trees, power lines, and flooded roads.',
+        'Check for hazards before going outside and report fallen lines.',
+    ),
+    'Heatwave': (
+        'Drink water regularly and plan outdoor activity for cooler hours.',
+        'Move to a cool place, drink water, and check on children and older people.',
+        'Seek medical help for confusion, fainting, or very hot dry skin.',
+    ),
+    'Pandemic': (
+        'Keep medicines and essential supplies available at home.',
+        'Follow current public-health guidance, wash hands, and stay home when ill.',
+        'Seek medical advice if symptoms worsen or breathing becomes difficult.',
+    ),
     'Other': (
         'Keep an emergency kit: water, torch, medicines, documents.',
         'Stay calm and call 112.\nFollow instructions from officials.',
