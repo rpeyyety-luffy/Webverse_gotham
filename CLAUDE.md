@@ -219,7 +219,7 @@ Users: `admin/admin1234` (superuser), `control/demo1234` (control_room), `respon
 ```
 python -m venv venv
 venv\Scripts\activate            # Windows  (macOS/Linux: source venv/bin/activate)
-pip install django pillow
+pip install -r requirements.txt   # Django + Pillow, pinned versions (needs Python 3.12+)
 python manage.py makemigrations
 python manage.py migrate
 python manage.py seed_demo
