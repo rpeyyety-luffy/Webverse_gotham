@@ -64,6 +64,12 @@ if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
 
+if ON_VERCEL:
+    # Vercel runs several copies of the site, each with its own temporary database, so a login saved
+    # in one copy's database is unknown to the others. Keep the session in a signed browser cookie
+    # instead: every copy can read it. Needs the same DJANGO_SECRET_KEY on all copies (set in Vercel).
+    SESSION_ENGINE = 'django.contrib.sessions.backends.signed_cookies'
+
 
 # Application definition
 
