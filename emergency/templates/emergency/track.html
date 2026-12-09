@@ -73,6 +73,11 @@
           <div id="response-map" class="map h-72 mt-4" aria-label="Map showing the incident and dispatched help"></div>
         </section>
         {{ response_map|json_script:"response-map-data" }}
+      {% elif incident.status != 'False alarm' and incident.status != 'Resolved' %}
+        <section class="card p-5 border-amber-200 bg-amber-50">
+          <h2 class="section-title">Control Room review in progress</h2>
+          <p class="mt-2 text-slate-700">Staff are reviewing the report and selecting the right emergency services. Their location and estimated arrival time will appear here as soon as they are dispatched.</p>
+        </section>
       {% endif %}
 
     </div>

@@ -16,7 +16,7 @@ from .hazard_ai import MAX_IMAGE_BYTES, MAX_IMAGES, ai_is_enabled, analyze_hazar
 from .models import (CATEGORY_CHOICES, INCIDENT_STATUS_CHOICES, SEVERITY_CHOICES, Assignment,
                      EmergencyContact, Incident, IncidentUpdate, Resource, SafetyGuide, Shelter)
 from .utils import (AWAITING_RESOURCE, FINAL_STATUSES, FINISHED_JOB_STATUSES, NEXT_STEP, PUNE_AREAS,
-                    active_job_of, approx_eta_minutes, assign_resource, auto_dispatch_resources, auto_severity,
+                    active_job_of, approx_eta_minutes, assign_resource, auto_severity,
                     busy_resources_for, change_incident_status, command_centre_data, find_possible_duplicates,
                     haversine_km, nearest_area, nearest_shelters, reallocate_resource, responder_update,
                     suggest_resources)
@@ -67,8 +67,6 @@ def home(request):
 
             # First row of the timeline
             IncidentUpdate.objects.create(incident=incident, status='Reported', note=note)
-            # Send the nearest suitable unit of each required kind immediately.
-            auto_dispatch_resources(incident)
             return redirect('report_done', code=incident.code)
         start_step = 'details'  # form had errors: go straight back to the details step
     else:
