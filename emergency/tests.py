@@ -10,9 +10,11 @@ from django.utils import timezone
 
 from .hazard_ai import check_ai_answer
 from .models import Incident, Resource, Shelter
-from .utils import (approx_eta_minutes, assign_resource, auto_dispatch_resources, auto_severity, change_incident_status,
-                    find_possible_duplicates, haversine_km, nearest_area, nearest_shelters,
-                    resource_kinds_for, responder_update, suggest_resources)
+from .utils import (AWAITING_RESOURCE, approx_eta_minutes, assign_resource, auto_dispatch_resources, auto_severity,
+                    busy_resources_for, change_incident_status, command_centre_data, find_possible_duplicates,
+                    haversine_km, is_lower_priority, nearest_area, nearest_shelters, reallocate_resource,
+                    resource_kinds_for, resources_by_kind, responder_update, suggest_resources, threat_level,
+                    uncovered_incidents)
 
 
 class HaversineTests(TestCase):
@@ -198,6 +200,214 @@ class ResponderTests(TestCase):
         responder_update(self.truck_job, 'En route', self.user)
         self.assertEqual(self.incident.updates.count(), before + 1)
         self.assertEqual(self.incident.updates.last().note, 'Fire Truck is on the way.')
+
+
+def make_incident(severity, category='Medical', status='Verified'):
+    """A test incident in Kothrud."""
+    return Incident.objects.create(category=category, severity=severity, status=status, description='test',
+                                   latitude=18.5074, longitude=73.8077, location_text='Kothrud')
+
+
+class ReallocationTests(TestCase):
+    """Phase 2, Challenge 1: moving a busy resource to a more serious incident."""
+
+    def setUp(self):
+        self.user = User.objects.create_user('control')
+        self.old = make_incident('High', 'Road Accident')
+        self.new = make_incident('Critical')
+        self.amb = Resource.objects.create(code='AMB-1', kind='Ambulance', station_name='A', latitude=18.51, longitude=73.81)
+        assign_resource(self.old, self.amb, self.user)
+        self.old_job = self.old.assignments.get()
+
+    def test_severity_order(self):
+        self.assertTrue(is_lower_priority('High', 'Critical'))
+        self.assertTrue(is_lower_priority('Low', 'Medium'))
+        self.assertFalse(is_lower_priority('Critical', 'Critical'))
+        self.assertFalse(is_lower_priority('Critical', 'High'))
+
+    def test_reallocate_moves_the_resource(self):
+        reallocate_resource(self.amb, self.old, self.new, self.user)
+        self.old_job.refresh_from_db()
+        self.old.refresh_from_db()
+        self.new.refresh_from_db()
+        self.amb.refresh_from_db()
+        self.assertEqual(self.old_job.status, 'Reallocated')
+        self.assertIsNotNone(self.old_job.completed_at)
+        self.assertEqual(self.new.assignments.get().resource, self.amb)
+        self.assertEqual(self.amb.status, 'Assigned')
+        self.assertEqual(self.old.status, AWAITING_RESOURCE)
+        self.assertEqual(self.new.status, 'Resource Assigned')
+        self.assertIn(f'AMB-1 reallocated to {self.new.code} (Critical)', self.new.updates.last().note)
+        self.assertEqual(self.old.updates.last().note,
+                         f'AMB-1 taken for {self.new.code} (Critical). No resource assigned now.')
+
+    def test_equal_or_higher_priority_is_blocked(self):
+        other_critical = make_incident('Critical')
+        with self.assertRaisesMessage(ValueError, 'equal or higher priority'):
+            reallocate_resource(self.amb, self.old, self.old, self.user)  # High -> High
+        self.old.severity = 'Critical'
+        self.old.save()
+        with self.assertRaisesMessage(ValueError, 'equal or higher priority'):
+            reallocate_resource(self.amb, self.old, other_critical, self.user)
+        self.old_job.refresh_from_db()
+        self.assertEqual(self.old_job.status, 'Assigned')  # nothing changed
+
+    def test_team_on_site_is_not_moved(self):
+        self.old_job.status = 'Arrived'
+        self.old_job.save()
+        with self.assertRaisesMessage(ValueError, 'already working on site'):
+            reallocate_resource(self.amb, self.old, self.new, self.user)
+
+    def test_other_unit_keeps_old_incident_covered(self):
+        rescue = Resource.objects.create(code='RES-1', kind='Rescue Team', station_name='B', latitude=18.51, longitude=73.81)
+        assign_resource(self.old, rescue, self.user)
+        reallocate_resource(self.amb, self.old, self.new, self.user)
+        self.old.refresh_from_db()
+        self.assertEqual(self.old.status, 'Resource Assigned')  # RES-1 is still helping
+        self.assertIn('1 other unit(s) still assigned', self.old.updates.last().note)
+
+    def test_never_two_active_jobs(self):
+        third = make_incident('Medium')
+        with self.assertRaisesMessage(ValueError, 'can never have two active jobs'):
+            assign_resource(third, self.amb, self.user)
+        # Even if someone wrongly marks it Available on the resources page
+        self.amb.status = 'Available'
+        self.amb.save()
+        with self.assertRaisesMessage(ValueError, 'can never have two active jobs'):
+            assign_resource(third, self.amb, self.user)
+        self.assertEqual(self.amb.assignments.count(), 1)
+
+    def test_auto_dispatch_skips_a_resource_with_a_job(self):
+        self.amb.status = 'Available'  # wrongly marked free while still on self.old
+        self.amb.save()
+        third = make_incident('Medium')
+        self.assertEqual(auto_dispatch_resources(third), [])  # skipped, and no error for the citizen
+        self.assertEqual(self.amb.assignments.count(), 1)
+
+    def test_all_or_nothing(self):
+        # If a step fails half-way, transaction.atomic() undoes the earlier steps
+        with patch('emergency.utils.change_incident_status', side_effect=RuntimeError('boom')):
+            with self.assertRaises(RuntimeError):
+                reallocate_resource(self.amb, self.old, self.new, self.user)
+        self.old_job.refresh_from_db()
+        self.assertEqual(self.old_job.status, 'Assigned')
+        self.assertEqual(self.new.assignments.count(), 0)
+
+    def test_busy_resources_list(self):
+        rows = busy_resources_for(self.new)
+        self.assertEqual([row['resource'] for row in rows], [self.amb])
+        self.assertEqual(rows[0]['current'], self.old)
+        self.assertEqual(rows[0]['problem'], '')
+        self.assertEqual(rows[0]['confirm_text'], f'{self.old.code} (High) will be left without a resource. Continue?')
+
+
+class ThreatLevelTests(TestCase):
+    """Phase 2, Challenge 2: the Command Centre threat level rules."""
+
+    def setUp(self):
+        self.user = User.objects.create_user('control')
+        for i in range(3):  # 3 free resources, so "fewer than 2 available" is not triggered
+            Resource.objects.create(code=f'POL-{i}', kind='Police', station_name='A', latitude=18.5, longitude=73.8)
+
+    def covered(self, severity):
+        """An incident with a resource on it."""
+        incident = make_incident(severity)
+        resource = Resource.objects.create(code=f'AMB-{incident.pk}', kind='Ambulance', station_name='A', latitude=18.5, longitude=73.8)
+        assign_resource(incident, resource, self.user)
+        return incident
+
+    def test_normal(self):
+        self.covered('High')
+        self.assertEqual(threat_level(), {'level': 'NORMAL', 'reasons': []})
+
+    def test_one_critical_is_elevated(self):
+        self.covered('Critical')
+        self.assertEqual(threat_level(), {'level': 'ELEVATED', 'reasons': ['1 critical incident active']})
+
+    def test_uncovered_medium_is_elevated(self):
+        incident = make_incident('Medium')
+        self.assertEqual(threat_level()['level'], 'ELEVATED')
+        self.assertIn(f'{incident.code} (Medium) has no resource', threat_level()['reasons'])
+
+    def test_few_free_resources_is_elevated(self):
+        Resource.objects.filter(code__in=['POL-0', 'POL-1']).update(status='Offline')
+        self.assertEqual(threat_level(), {'level': 'ELEVATED', 'reasons': ['Only 1 resource(s) available']})
+
+    def test_two_criticals_is_critical(self):
+        self.covered('Critical')
+        self.covered('Critical')
+        self.assertEqual(threat_level(), {'level': 'CRITICAL', 'reasons': ['2 critical incidents active']})
+
+    def test_uncovered_high_is_critical(self):
+        incident = make_incident('High')
+        self.assertEqual(threat_level(), {'level': 'CRITICAL', 'reasons': [f'{incident.code} (High) has no resource']})
+
+    def test_closed_incidents_are_ignored(self):
+        make_incident('Critical', status='Resolved')
+        make_incident('Critical', status='False alarm')
+        self.assertEqual(threat_level()['level'], 'NORMAL')
+        self.assertEqual(uncovered_incidents(), [])
+
+    def test_reallocated_incident_is_uncovered(self):
+        old = self.covered('High')
+        new = make_incident('Critical')
+        reallocate_resource(old.assignments.get().resource, old, new, self.user)
+        self.assertEqual(uncovered_incidents(), [old])
+
+    def test_resources_by_kind_and_counts(self):
+        self.covered('Critical')  # its ambulance is the only one, and it is busy
+        ambulances = next(row for row in resources_by_kind() if row['kind'] == 'Ambulance')
+        self.assertEqual((ambulances['available'], ambulances['deployed'], ambulances['total'], ambulances['shortage']),
+                         (0, 1, 1, True))
+        self.assertEqual(command_centre_data()['counts'], {'active': 1, 'critical': 1, 'uncovered': 0})
+
+
+class ShortagePagesTests(TestCase):
+    """The Control Room buttons and the citizen's track page for Challenge 1 and 2."""
+
+    def setUp(self):
+        from django.contrib.auth.models import Group
+        user = User.objects.create_user('control', password='pw')
+        user.groups.add(Group.objects.create(name='control_room'))
+        self.client.force_login(user)
+        self.old = make_incident('High', 'Road Accident')
+        self.new = make_incident('Critical')
+        self.amb = Resource.objects.create(code='AMB-1', kind='Ambulance', station_name='A', latitude=18.51, longitude=73.81)
+        assign_resource(self.old, self.amb, user)
+
+    def test_incident_page_shows_shortage_and_button(self):
+        page = self.client.get(reverse('control_incident', args=[self.new.code])).content.decode()
+        self.assertIn('No free resources for this incident', page)
+        self.assertIn('Reallocate here', page)
+        # escapejs writes "-" as \u002D inside the JavaScript; the browser shows the normal text
+        self.assertIn('(High) will be left without a resource. Continue?', page)
+
+    def test_reallocate_button_and_double_assignment(self):
+        self.client.post(reverse('control_reallocate', args=[self.new.code]), {'resource': self.amb.pk})
+        self.old.refresh_from_db()
+        self.assertEqual(self.old.status, AWAITING_RESOURCE)
+        # Assigning AMB-1 somewhere else is blocked
+        third = make_incident('Medium')
+        page = self.client.post(reverse('control_assign', args=[third.code]), {'resource': self.amb.pk}, follow=True)
+        self.assertContains(page, f'AMB-1 is already on {self.new.code}. A resource can never have two active jobs.')
+        self.assertEqual(third.assignments.count(), 0)
+        # The citizen's track page of the old incident explains what happened
+        track = self.client.get(reverse('track_code', args=[self.old.code]))
+        self.assertContains(track, 'Your assigned team was moved to a more critical emergency.')
+
+    def test_bad_resource_value_is_refused(self):
+        page = self.client.post(reverse('control_reallocate', args=[self.new.code]), {'resource': 'abc'}, follow=True)
+        self.assertContains(page, 'Unknown resource.')
+
+    def test_command_centre_and_live_data(self):
+        self.assertEqual(self.client.get(reverse('control_command')).status_code, 200)
+        data = self.client.get(reverse('api_live')).json()['command']
+        self.assertEqual(data['threat']['level'], 'CRITICAL')  # a Critical incident with no resource
+        self.assertEqual(data['uncovered'][0]['url'], reverse('control_incident', args=[self.new.code]))
+
+    def test_command_centre_needs_login(self):
+        self.client.logout()
+        self.assertEqual(self.client.get(reverse('control_command')).status_code, 302)
 
 
 class CheckAiAnswerTests(TestCase):

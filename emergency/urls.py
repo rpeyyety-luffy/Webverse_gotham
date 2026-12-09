@@ -31,6 +31,8 @@ urlpatterns = [
     path('control/incident/<str:code>/false-alarm/', views.control_false_alarm, name='control_false_alarm'),
     path('control/incident/<str:code>/update/', views.control_update, name='control_update'),
     path('control/incident/<str:code>/assign/', views.control_assign, name='control_assign'),
+    path('control/incident/<str:code>/reallocate/', views.control_reallocate, name='control_reallocate'),
+    path('control/command/', views.control_command, name='control_command'),
     path('control/resources/', views.control_resources, name='control_resources'),
     path('control/resources/<int:pk>/status/', views.control_resource_status, name='control_resource_status'),
 

@@ -144,9 +144,38 @@
               </form>
             </li>
           {% empty %}
-            <li class="muted text-sm">No suitable resource is available right now.</li>
+            <li class="rounded-xl bg-red-50 border-2 border-red-300 text-red-800 font-bold px-3 py-2">⚠ No free resources for this incident</li>
           {% endfor %}
         </ul>
+
+        <!-- Shortage: busy resources of the right kind. A less serious incident's resource may be moved here. -->
+        {% if busy_resources %}
+          <h3 class="font-bold mt-4">Busy resources of the right type</h3>
+          <p class="text-xs muted mb-2">Only a team that hasn't reached a <b>less serious</b> incident yet can be moved here.</p>
+          <ul class="grid gap-2">
+            {% for row in busy_resources %}
+              <li class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2">
+                <div class="font-bold">{{ row.resource.code }} <span class="font-normal muted">· {{ row.resource.kind }}</span></div>
+                <div class="text-sm mt-0.5 flex flex-wrap items-center gap-1.5">
+                  On <a href="{% url 'control_incident' row.current.code %}" class="link font-semibold">{{ row.current.code }}</a>
+                  · {{ row.current.category }} {% include "emergency/badge.html" with value=row.current.severity %} · {{ row.area }}
+                  · {% include "emergency/badge.html" with value=row.job.status %}
+                </div>
+                <div class="text-sm muted">{{ row.distance_km }} km from here · approx. {{ row.eta_minutes }} min</div>
+                {% if row.problem %}
+                  <p class="text-sm font-semibold text-slate-500 mt-1.5">{{ row.problem }}</p>
+                {% else %}
+                  <form method="post" action="{% url 'control_reallocate' incident.code %}" class="mt-2"
+                        onsubmit="return confirm('{{ row.confirm_text|escapejs }}');">
+                    {% csrf_token %}
+                    <input type="hidden" name="resource" value="{{ row.resource.pk }}">
+                    <button class="btn btn-danger btn-sm">↪ Reallocate here</button>
+                  </form>
+                {% endif %}
+              </li>
+            {% endfor %}
+          </ul>
+        {% endif %}
       </section>
     {% endif %}
 

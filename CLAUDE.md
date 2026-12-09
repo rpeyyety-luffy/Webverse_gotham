@@ -167,7 +167,8 @@ media/               # uploaded photos
 - **Resource**: `code` (e.g. AMB-01), `kind` (Ambulance/Fire Truck/Rescue Team/Police/Boat Team),
   `station_name`, `latitude`, `longitude`, `status` (Available/Assigned/En route/Busy/Offline), `phone`.
 - **Assignment**: `incident` FK, `resource` FK, `assigned_by` FK User, `status`
-  (Assigned/En route/Arrived/Completed), `assigned_at`, `completed_at`.
+  (Assigned/En route/Arrived/Completed/Reallocated), `assigned_at`, `completed_at`.
+  A resource can never have two active jobs (active = not Completed / Reallocated).
 - **IncidentUpdate** (timeline): `incident` FK, `status`, `note`, `by` FK User (nullable), `created_at`.
 - **Shelter**: `name`, `address`, `latitude`, `longitude`, `capacity`, `current_occupancy`, `facilities`,
   `contact`, `is_open`, `suitable_for` (comma list of categories).
@@ -178,7 +179,8 @@ Categories: Fire, Flood, Earthquake, Road Accident, Building Collapse, Landslide
 Gas Leak/Industrial, Other.
 
 Incident status flow: Reported → Verified → Resource Assigned → En route → Arrived → Resolved
-(or "False alarm"). Every status change creates an IncidentUpdate row (this is the timeline).
+(or "False alarm"). If its only team is reallocated: "Verified – awaiting resource" until a new one
+is assigned. Every status change creates an IncidentUpdate row (this is the timeline).
 
 ## Roles
 - **Citizen** — no login needed. Reports and tracks with incident code.
@@ -208,7 +210,12 @@ Control Room (login):
   (with a mute toggle).
 - `/control/incident/<code>/` — details, photo + AI check (what the AI said, and the citizen's correction), verify / mark false alarm, set severity, update status,
   possible duplicates, **suggested resources** (available, right kind, sorted by distance, approx ETA),
-  one-click assign, timeline.
+  one-click assign, timeline. **Shortage**: if no right-kind resource is Available, a red box and the busy
+  ones, each with its current incident; "Reallocate here" (with confirm) only if that incident is less
+  severe and the team hasn't Arrived yet.
+- `/control/command/` — S.H.I.E.L.D. Emergency Command Centre (dark): threat level NORMAL/ELEVATED/CRITICAL
+  with reasons, counts, resources by kind with SHORTAGE tags, uncovered incidents, critical incidents, live map.
+  Filled from `/api/live/` every 5 s; beep + voice when the threat level goes up. A threat strip is on `/control/`.
 - `/control/resources/` — all resources, change status.
 
 Responder (stretch): `/responder/` — my assignments with buttons En route / Arrived / Completed.
@@ -223,6 +230,8 @@ Responder (stretch): `/responder/` — my assignments with buttons En route / Ar
 - `auto_severity(category, description)` — keyword rules ("trapped", "unconscious", "fire spreading" → Critical, etc.);
   Control Room can override.
 - `nearest_shelters(lat, lon, category, limit=3)` — open shelters suitable for the category, nearest first.
+- Phase 2: `is_lower_priority`, `active_job_of`, `busy_resources_for`, `reallocate_resource` (in
+  `transaction.atomic()`), `uncovered_incidents`, `threat_level`, `resources_by_kind`, `command_centre_data`.
 
 When an assignment is made: resource → Assigned, incident → Resource Assigned, timeline row added.
 When assignment Completed: resource → Available again.
@@ -233,6 +242,8 @@ Sinhagad Road, Katraj). About 12 resources across them, 6 shelters (schools/hall
 8 sample incidents in different statuses (2 with a simulated AI check: one confirmed, one corrected),
 safety guides for every category, emergency contacts.
 Users: `admin/admin1234` (superuser), `control/demo1234` (control_room), `responder1/demo1234` (responder).
+Fresh demo = threat level ELEVATED. `python manage.py demo_shortage` (after seed_demo) puts every free
+ambulance on a High/Medium incident and adds an uncovered Critical Medical incident in Katraj → CRITICAL.
 
 ## Commands
 ```

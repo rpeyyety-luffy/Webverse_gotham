@@ -65,13 +65,15 @@ INCIDENTS = [
      'Fire spreading in a 3-storey shop building, people trapped on top floor.', 'En route', 25, 'FT-02'),
     ('Road Accident', 'High', 'Swargate', 'Swargate bus stand junction',
      'Bus and car collision, 4 people injured.', 'Resource Assigned', 15, 'AMB-02'),
-    ('Flood', 'High', 'Sinhagad Road', 'Near Vitthalwadi bridge',
+    # Flood is Medium and the collapse High, so the fresh demo starts at threat level ELEVATED
+    # (only 1 Critical incident); "python manage.py demo_shortage" then raises it to CRITICAL.
+    ('Flood', 'Medium', 'Sinhagad Road', 'Near Vitthalwadi bridge',
      'Water entering ground-floor homes after heavy rain.', 'Verified', 40, None),
     ('Medical', 'Medium', 'Baner', 'Baner Road, near bus stop',
      'Elderly man fainted on the footpath, breathing.', 'Reported', 5, None),
     ('Gas Leak/Industrial', 'High', 'Hadapsar', 'Hadapsar industrial area',
      'Strong gas smell from a factory, workers evacuating.', 'Arrived', 60, 'AMB-03'),
-    ('Building Collapse', 'Critical', 'Katraj', 'Old wada near Katraj lake',
+    ('Building Collapse', 'High', 'Katraj', 'Old wada near Katraj lake',
      'Part of an old building collapsed, 2 people may be under debris.', 'Resource Assigned', 30, 'RES-01'),
     ('Landslide', 'Medium', 'Katraj', 'Katraj ghat road',
      'Small landslide blocking one lane, no injuries seen.', 'Resolved', 300, 'RES-02'),

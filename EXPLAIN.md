@@ -141,7 +141,9 @@ then redirect back.
 | `control_verify` | button | Marks the report Verified |
 | `control_false_alarm` | button | Marks False alarm (kept, not deleted), frees any vehicles |
 | `control_update` | button | Changes severity and/or status, with an optional note |
-| `control_assign` | button | Sends the chosen vehicle (must still be Available) |
+| `control_assign` | button | Sends the chosen vehicle (must still be Available, and have no other active job) |
+| `control_reallocate` | button | Moves a busy vehicle from a less serious incident to this one (asks to confirm first) |
+| `control_command` | `/control/command/` | S.H.I.E.L.D. Command Centre: threat level, shortages, critical incidents (filled by `app.js` from `/api/live/`) |
 | `control_resources` / `control_resource_status` | `/control/resources/` | Change any vehicle's status |
 | `dashboard_stats` | helper | Counts for the 4 stat cards |
 
@@ -156,7 +158,7 @@ then redirect back.
 ## 4. Each utils function, with an example
 
 All the "thinking" is in `emergency/utils.py` as plain functions, so we can test each one
-(`python manage.py test emergency` runs 26 tests).
+(`python manage.py test emergency` runs 62 tests).
 
 | Function | What it does | Example |
 |---|---|---|
@@ -171,6 +173,26 @@ All the "thinking" is in `emergency/utils.py` as plain functions, so we can test
 | `nearest_area(lat, lon)` | Closest Pune locality name, to hide the exact spot | A point near Paud Phata → **"Kothrud"** |
 | `nearest_shelters(lat, lon, category)` | Open + suitable for this type, nearest first (top 3) | Fire near Paud Phata → **Kothrud School 0.5 km**, Shivajinagar Hall 4.4 km, Swargate Stadium 5.5 km |
 | `responder_update(assignment, new_status, user)` | Moves **one** vehicle's job forward; the incident only moves forward, never back; **Resolved only when the last vehicle completes** | Fire truck + ambulance on one fire: ambulance completes → "1 unit(s) still on site"; truck completes → **Resolved** |
+
+### Phase 2: resource shortage and the Command Centre
+| Function | What it does | Example |
+|---|---|---|
+| `is_lower_priority(a, b)` | Compares severities: Low < Medium < High < Critical | ("High", "Critical") → **True**; ("Critical", "Critical") → **False** |
+| `busy_resources_for(incident)` | Busy vehicles of the right kind, their current incident, distance + ETA, and whether they may be moved | AMB-03 already **Arrived** at a gas leak → "Cannot reallocate (already working on site)" |
+| `reallocate_resource(resource, from, to, user)` | Moves a vehicle to a more serious incident. All steps in `transaction.atomic()`: if one fails, none happen | AMB-02 from a High road accident to a Critical medical call → old job "Reallocated", old incident "Verified – awaiting resource", a timeline row on both |
+| `uncovered_incidents()` | Active incidents with no active job | The road accident after its ambulance was moved |
+| `threat_level()` | NORMAL / ELEVATED / CRITICAL plus the reasons (rules below) | 2 Critical incidents active → **CRITICAL** |
+| `command_centre_data()` | Everything the Command Centre shows, in one dictionary | Sent to the browser by `/api/live/` every 5 s |
+
+**Threat rules:** CRITICAL = 2+ active Critical incidents, OR a High/Critical incident has no resource.
+ELEVATED = 1 active Critical incident, OR any incident has no resource, OR fewer than 2 resources Available.
+Otherwise NORMAL.
+
+**Rule:** a vehicle can never have two active jobs. `assign_resource` and `reallocate_resource` both check
+this and stop with "AMB-02 is already on INC-0009. A resource can never have two active jobs."
+
+**Shortage demo:** `python manage.py seed_demo` (threat ELEVATED), open `/control/command/` and click
+Sound on, then run `python manage.py demo_shortage` → within 5 s: CRITICAL, beep, "Threat level raised to Critical".
 
 ### The AI Hazard Analyzer (`hazard_ai.py`)
 

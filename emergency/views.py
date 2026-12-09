@@ -11,13 +11,15 @@ from django.urls import reverse
 from django.utils.text import slugify
 from django.views.decorators.http import require_POST
 
-from .forms import AssignForm, ReportForm, ResourceStatusForm, StatusForm
+from .forms import AssignForm, ReallocateForm, ReportForm, ResourceStatusForm, StatusForm
 from .hazard_ai import MAX_IMAGE_BYTES, MAX_IMAGES, ai_is_enabled, analyze_hazard
 from .models import (CATEGORY_CHOICES, INCIDENT_STATUS_CHOICES, SEVERITY_CHOICES, Assignment,
                      EmergencyContact, Incident, IncidentUpdate, Resource, SafetyGuide, Shelter)
-from .utils import (NEXT_STEP, PUNE_AREAS, approx_eta_minutes, assign_resource, auto_dispatch_resources, auto_severity,
-                    change_incident_status, find_possible_duplicates, haversine_km, nearest_area,
-                    nearest_shelters, responder_update, suggest_resources)
+from .utils import (AWAITING_RESOURCE, FINAL_STATUSES, FINISHED_JOB_STATUSES, NEXT_STEP, PUNE_AREAS,
+                    active_job_of, approx_eta_minutes, assign_resource, auto_dispatch_resources, auto_severity,
+                    busy_resources_for, change_incident_status, command_centre_data, find_possible_duplicates,
+                    haversine_km, nearest_area, nearest_shelters, reallocate_resource, responder_update,
+                    suggest_resources)
 
 # Icon shown next to each emergency type (home page chips, safety buttons, alerts)
 CATEGORY_ICONS = {
@@ -25,9 +27,6 @@ CATEGORY_ICONS = {
     'Building Collapse': '🏚️', 'Landslide': '⛰️', 'Medical': '🚑',
     'Gas Leak/Industrial': '☣️', 'Other': '❗',
 }
-
-# When an incident reaches one of these, the track page stops auto-refreshing
-FINAL_STATUSES = ['Resolved', 'False alarm']
 
 # Photo checks cost money, so each visitor may run at most this many per hour
 ANALYSES_PER_HOUR = 10
@@ -167,7 +166,7 @@ def track(request, code=None):
 
     if incident and incident.status != 'False alarm':
         # Which kinds of help are coming, and roughly how far away (kind only: no codes or phones)
-        for assignment in incident.assignments.exclude(status='Completed'):
+        for assignment in incident.assignments.exclude(status__in=FINISHED_JOB_STATUSES):
             resource = assignment.resource
             distance = haversine_km(resource.latitude, resource.longitude, incident.latitude, incident.longitude)
             help_on_way.append({
@@ -191,6 +190,8 @@ def track(request, code=None):
         } if incident and help_on_way else None,
         'nearby_shelters': nearby_shelters,
         'guide': guide,
+        # Its team was moved to a more critical emergency (see utils.reallocate_resource)
+        'team_moved': incident is not None and incident.status == AWAITING_RESOURCE,
         'auto_refresh': incident is not None and incident.status not in FINAL_STATUSES,
     })
 
@@ -355,8 +356,13 @@ def api_live(request):
     """JSON data the dashboard asks for every 5 seconds (stats, map markers, newest incident)."""
     latest = Incident.objects.order_by('-id').first()
     active = Incident.objects.exclude(status__in=FINAL_STATUSES)
+    command = command_centre_data()
+    # Add the link to each incident's Control Room page
+    for item in command['uncovered'] + command['critical']:
+        item['url'] = reverse('control_incident', args=[item['code']])
     return JsonResponse({
         'stats': dashboard_stats(),
+        'command': command,  # threat level and the Command Centre lists
         'latest': {
             'id': latest.id,
             'code': latest.code,
@@ -387,11 +393,14 @@ def control_incident(request, code):
     """Incident detail page for the Control Room (shows private reporter info)."""
     incident = get_object_or_404(Incident, code=code)
     is_closed = incident.status in FINAL_STATUSES
+    suggestions = [] if is_closed else suggest_resources(incident)
     return render(request, 'emergency/control_incident.html', {
         'incident': incident,
         'status_form': StatusForm(initial={'severity': incident.severity, 'status': incident.status}),
         'duplicates': find_possible_duplicates(incident),
-        'suggestions': [] if is_closed else suggest_resources(incident),
+        'suggestions': suggestions,
+        # No free resource of the right kind: show the busy ones, which may be reallocated
+        'busy_resources': busy_resources_for(incident) if not is_closed and not suggestions else [],
         'is_closed': is_closed,
     })
 
@@ -456,12 +465,51 @@ def control_assign(request, code):
         messages.error(request, 'This incident is closed.')
     elif form.is_valid():
         resource = form.cleaned_data['resource']
-        assign_resource(incident, resource, request.user)
-        messages.success(request, f'{resource.code} assigned to {incident.code}.')
+        try:
+            assign_resource(incident, resource, request.user)
+            messages.success(request, f'{resource.code} assigned to {incident.code}.')
+        except ValueError as error:  # it already has an active job
+            messages.error(request, str(error))
     else:
-        # Usually means someone else assigned this resource a moment ago
-        messages.error(request, 'That resource is no longer available.')
+        # Not Available any more: usually someone else assigned it a moment ago
+        picked = ReallocateForm(request.POST)  # same field, but accepts busy resources too
+        resource = picked.cleaned_data['resource'] if picked.is_valid() else None
+        job = active_job_of(resource) if resource else None
+        if job:
+            messages.error(request, f'{resource.code} is already on {job.incident.code}. '
+                                    'A resource can never have two active jobs.')
+        else:
+            messages.error(request, 'That resource is no longer available.')
     return redirect('control_incident', code=code)
+
+
+@require_POST
+@control_room_required
+def control_reallocate(request, code):
+    """Move a busy resource from a less serious incident to this one (the button asks to confirm first)."""
+    incident = get_object_or_404(Incident, code=code)
+    form = ReallocateForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, 'Unknown resource.')
+        return redirect('control_incident', code=code)
+    resource = form.cleaned_data['resource']
+    job = active_job_of(resource)
+    if job is None:
+        messages.error(request, f'{resource.code} has no job any more. Assign it normally.')
+        return redirect('control_incident', code=code)
+    old_incident = job.incident
+    try:
+        reallocate_resource(resource, old_incident, incident, request.user)
+        messages.success(request, f'{resource.code} reallocated from {old_incident.code} to {incident.code}.')
+    except ValueError as error:
+        messages.error(request, str(error))
+    return redirect('control_incident', code=code)
+
+
+@control_room_required
+def control_command(request):
+    """S.H.I.E.L.D. Emergency Command Centre: threat level and shortages (app.js fills it every 5 s)."""
+    return render(request, 'emergency/control_command.html')
 
 
 @control_room_required
@@ -492,7 +540,7 @@ def responder_jobs(request):
     my_jobs = Assignment.objects.filter(resource__responder=request.user)
     active_jobs = [
         # Pair each job with the one button it should show next (e.g. 'En route')
-        (job, NEXT_STEP.get(job.status)) for job in my_jobs.exclude(status='Completed')
+        (job, NEXT_STEP.get(job.status)) for job in my_jobs.exclude(status__in=FINISHED_JOB_STATUSES)
     ]
     return render(request, 'emergency/responder.html', {
         'active_jobs': active_jobs,

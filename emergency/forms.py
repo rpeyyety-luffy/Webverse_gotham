@@ -87,6 +87,12 @@ class AssignForm(forms.Form):
     resource = forms.ModelChoiceField(queryset=Resource.objects.filter(status='Available'))
 
 
+class ReallocateForm(forms.Form):
+    """Picks a resource that may be busy (for reallocation, and for clear error messages)."""
+
+    resource = forms.ModelChoiceField(queryset=Resource.objects.all())
+
+
 class ResourceStatusForm(forms.ModelForm):
     """Control Room form to change one resource's status."""
 

@@ -8,7 +8,8 @@
 <a href="{% url 'shelters' %}" {% if page == 'shelters' %}aria-current="page"{% endif %} class="px-3 py-2 rounded-lg font-medium {% if page == 'shelters' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:text-slate-900 hover:bg-slate-50{% endif %}">Shelters</a>
 <a href="{% url 'safety' %}" {% if page == 'safety' or page == 'safety_detail' %}aria-current="page"{% endif %} class="px-3 py-2 rounded-lg font-medium {% if page == 'safety' or page == 'safety_detail' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:text-slate-900 hover:bg-slate-50{% endif %}">Safety</a>
 <a href="{% url 'alerts' %}" {% if page == 'alerts' %}aria-current="page"{% endif %} class="px-3 py-2 rounded-lg font-medium {% if page == 'alerts' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:text-slate-900 hover:bg-slate-50{% endif %}">Alerts</a>
-{% if is_control_room %}<a href="{% url 'control_dashboard' %}" class="px-3 py-2 rounded-lg font-semibold text-blue-700 hover:bg-blue-50">Control Room</a>{% endif %}
+{% if is_control_room %}<a href="{% url 'control_dashboard' %}" class="px-3 py-2 rounded-lg font-semibold whitespace-nowrap text-blue-700 hover:bg-blue-50">Control Room</a>
+  <a href="{% url 'control_command' %}" {% if page == 'control_command' %}aria-current="page"{% endif %} class="px-3 py-2 rounded-lg font-semibold whitespace-nowrap {% if page == 'control_command' %}bg-slate-900 text-white{% else %}text-blue-700 hover:bg-blue-50{% endif %}">Command Centre</a>{% endif %}
 {% if is_responder %}<a href="{% url 'responder_jobs' %}" class="px-3 py-2 rounded-lg font-semibold text-blue-700 hover:bg-blue-50">My jobs</a>{% endif %}
 {% if user.is_authenticated %}
   <!-- Logout must be a POST form (a plain link is not allowed by Django) -->

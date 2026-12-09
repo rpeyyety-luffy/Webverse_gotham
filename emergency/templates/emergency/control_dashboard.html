@@ -17,6 +17,14 @@
   <button type="button" id="silence-alarm" class="hidden btn btn-danger btn-sm">Silence alarm</button>
 </div>
 
+<!-- Threat level from the Command Centre: app.js sets the colour, level and reasons every 5 seconds -->
+<a id="threat-strip" href="{% url 'control_command' %}"
+   class="flex flex-wrap items-center gap-x-3 gap-y-1 mb-4 rounded-xl bg-slate-700 text-white px-4 py-3 shadow-sm">
+  <span class="font-black tracking-widest">THREAT: <span id="threat-level">…</span></span>
+  <span id="threat-reasons-short" class="text-sm opacity-90"></span>
+  <span class="ml-auto text-sm font-semibold whitespace-nowrap">Open Command Centre →</span>
+</a>
+
 <!-- Shown by app.js when a new incident arrives -->
 <a id="new-incident-banner" href="#" class="hidden block mb-4 rounded-xl bg-yellow-300 text-yellow-950 font-bold px-4 py-3 shadow-sm"></a>
 

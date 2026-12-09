@@ -47,6 +47,12 @@
         </dl>
       </section>
 
+      {% if team_moved %}
+        <section class="rounded-2xl bg-yellow-50 border-2 border-yellow-300 text-yellow-950 px-5 py-4 font-semibold">
+          ⚠ Your assigned team was moved to a more critical emergency. A new team will be assigned soon.
+        </section>
+      {% endif %}
+
       {% if help_on_way %}
         <section class="card p-5">
           <h2 class="section-title mb-3">🚑 Help on the way</h2>
@@ -106,8 +112,8 @@
   const responseMap = L.map('response-map').setView(
     [responseData.incident.latitude, responseData.incident.longitude], 13
   );
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '&copy; OpenStreetMap contributors'
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
   }).addTo(responseMap);
   const incidentPoint = [responseData.incident.latitude, responseData.incident.longitude];
   L.marker(incidentPoint).addTo(responseMap).bindPopup('Reported emergency').openPopup();

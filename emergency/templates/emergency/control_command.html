@@ -1,0 +1,83 @@
+{% extends "emergency/base.html" %}
+{% load static %}
+
+{% block title %}Command Centre – WEBVERSE{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+{% endblock %}
+
+{% block content %}
+<!-- Everything inside is filled in by app.js from /api/live/ (every 5 seconds) -->
+<div class="rounded-3xl bg-slate-950 text-slate-100 p-4 sm:p-6 shadow-xl">
+  <div class="flex flex-wrap items-center gap-3 mb-5">
+    <div>
+      <div class="text-xs font-bold tracking-[0.3em] text-cyan-400">S.H.I.E.L.D.</div>
+      <h1 class="text-2xl sm:text-3xl font-black tracking-tight">Emergency Command Centre</h1>
+    </div>
+    <!-- Browsers only allow sound after a click, so alerts start OFF -->
+    <button type="button" id="sound-toggle" class="ml-auto btn btn-sm bg-slate-800 text-slate-100 hover:bg-slate-700">🔇 Sound off — click to enable</button>
+    <!-- Shown by app.js while the new-incident alarm is sounding -->
+    <button type="button" id="silence-alarm" class="hidden btn btn-danger btn-sm">Silence alarm</button>
+  </div>
+
+  <a id="new-incident-banner" href="#" class="hidden block mb-4 rounded-xl bg-yellow-300 text-yellow-950 font-bold px-4 py-3"></a>
+
+  <!-- 1. Threat level: NORMAL (green), ELEVATED (orange) or CRITICAL (red, pulsing) -->
+  <section id="threat-banner" class="rounded-2xl bg-slate-700 text-white px-5 py-5 sm:px-7">
+    <div class="text-xs font-bold tracking-[0.3em] opacity-80">THREAT LEVEL</div>
+    <div id="threat-level" class="text-5xl sm:text-7xl font-black tracking-widest mt-1">…</div>
+    <ul id="threat-reasons" class="mt-3 grid gap-1 font-semibold"></ul>
+  </section>
+
+  <!-- 2. Counts -->
+  <section class="grid grid-cols-3 gap-3 mt-4">
+    <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4">
+      <div class="text-xs font-bold tracking-widest text-slate-400">ACTIVE</div>
+      <div id="cc-active" class="text-3xl sm:text-4xl font-black mt-1">–</div>
+    </div>
+    <div class="rounded-2xl bg-slate-900 border border-red-900 p-4">
+      <div class="text-xs font-bold tracking-widest text-red-400">CRITICAL</div>
+      <div id="cc-critical" class="text-3xl sm:text-4xl font-black mt-1 text-red-400">–</div>
+    </div>
+    <div class="rounded-2xl bg-slate-900 border border-orange-900 p-4">
+      <div class="text-xs font-bold tracking-widest text-orange-400">NO RESOURCE</div>
+      <div id="cc-uncovered" class="text-3xl sm:text-4xl font-black mt-1 text-orange-400">–</div>
+    </div>
+  </section>
+
+  <div class="grid lg:grid-cols-2 gap-4 mt-4">
+    <!-- 3. Resources by kind -->
+    <section class="rounded-2xl bg-slate-900 border border-slate-800 p-4">
+      <h2 class="text-sm font-bold tracking-widest text-slate-400 mb-3">RESOURCES</h2>
+      <table class="w-full text-sm">
+        <thead class="text-slate-400 text-left">
+          <tr><th class="pb-2 font-semibold">Kind</th><th class="pb-2 font-semibold">Available</th><th class="pb-2 font-semibold">Deployed</th><th></th></tr>
+        </thead>
+        <tbody id="cc-resources"><tr><td colspan="4" class="text-slate-500 py-2">Loading…</td></tr></tbody>
+      </table>
+    </section>
+
+    <!-- 4. Shortage warnings: incidents with no resource -->
+    <section class="rounded-2xl bg-slate-900 border border-slate-800 p-4">
+      <h2 class="text-sm font-bold tracking-widest text-orange-400 mb-3">⚠ SHORTAGE WARNINGS</h2>
+      <ul id="cc-uncovered-list" class="grid gap-2"><li class="text-slate-500 text-sm">Loading…</li></ul>
+    </section>
+  </div>
+
+  <!-- 5. Active critical incidents and who is on them -->
+  <section class="rounded-2xl bg-slate-900 border border-slate-800 p-4 mt-4">
+    <h2 class="text-sm font-bold tracking-widest text-red-400 mb-3">CRITICAL INCIDENTS</h2>
+    <ul id="cc-critical-list" class="grid gap-2"><li class="text-slate-500 text-sm">Loading…</li></ul>
+  </section>
+
+  <!-- 6. The same live map as the dashboard -->
+  <div id="control-map" data-live-url="{% url 'api_live' %}" class="map h-96 mt-4 border-slate-800"></div>
+  <div id="live-status" class="text-xs text-slate-400 mt-2">Loading live data…</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'emergency/app.js' %}"></script>
+{% endblock %}

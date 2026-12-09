@@ -1,5 +1,6 @@
-// Control Room dashboard: live map, stat cards, and sound + voice alerts.
+// Control Room dashboard AND Command Centre: live map, stat cards, threat level, and sound + voice alerts.
 // Every 5 seconds we ask the server (/api/live/) for fresh data and redraw.
+// Both pages use this file; each part only runs if its element is on the page.
 
 const SEVERITY_COLOURS = { Critical: '#dc2626', High: '#f97316', Medium: '#eab308', Low: '#16a34a' };
 const RESOURCE_ICONS = { 'Ambulance': '🚑', 'Fire Truck': '🚒', 'Rescue Team': '🛟', 'Police': '🚓', 'Boat Team': '🚤' };
@@ -66,7 +67,8 @@ function drawMap(data) {
 // ---------- Stat cards ----------
 function updateStats(stats) {
   for (const [name, value] of Object.entries(stats)) {
-    document.getElementById('stat-' + name).textContent = value;  // e.g. id="stat-critical"
+    const card = document.getElementById('stat-' + name);  // e.g. id="stat-critical"
+    if (card) card.textContent = value;  // the Command Centre has no stat cards
   }
 }
 
@@ -165,14 +167,118 @@ function checkForNewIncident(latest) {
   lastSeenId = latest.id;  // the first poll only remembers the id, it does not alert
 }
 
+// ---------- Threat level (Command Centre banner, and the strip on the dashboard) ----------
+const THREAT_LEVELS = ['NORMAL', 'ELEVATED', 'CRITICAL'];  // from calm to worst
+const THREAT_COLOURS = { NORMAL: ['bg-green-600'], ELEVATED: ['bg-orange-500'], CRITICAL: ['bg-red-600', 'animate-pulse'] };
+const ALL_THREAT_COLOURS = ['bg-slate-700', 'bg-green-600', 'bg-orange-500', 'bg-red-600', 'animate-pulse'];
+let lastThreatLevel = null;  // the level at the previous poll
+
+function updateThreat(threat) {
+  const box = document.getElementById('threat-banner') || document.getElementById('threat-strip');
+  box.classList.remove(...ALL_THREAT_COLOURS);
+  box.classList.add(...THREAT_COLOURS[threat.level]);
+  document.getElementById('threat-level').textContent = threat.level;
+
+  // Command Centre: every reason as a list. Dashboard strip: the first two on one line.
+  const list = document.getElementById('threat-reasons');
+  if (list) {
+    list.replaceChildren(...(threat.reasons.length ? threat.reasons : ['All incidents covered, enough resources free'])
+      .map((reason) => makeElement('li', '', '▸ ' + reason)));
+  }
+  const short = document.getElementById('threat-reasons-short');
+  if (short) {
+    const extra = threat.reasons.length > 2 ? ` (+${threat.reasons.length - 2} more)` : '';
+    short.textContent = threat.reasons.slice(0, 2).join(' · ') + extra;
+  }
+
+  // The level went UP since the last poll: sound the alarm
+  if (lastThreatLevel !== null && THREAT_LEVELS.indexOf(threat.level) > THREAT_LEVELS.indexOf(lastThreatLevel)) {
+    if (soundOn) {
+      beep();
+      const name = threat.level.charAt(0) + threat.level.slice(1).toLowerCase();  // CRITICAL -> Critical
+      speak(`Threat level raised to ${name}.`);
+    }
+  }
+  lastThreatLevel = threat.level;
+}
+
+// ---------- Command Centre lists ----------
+const SEVERITY_BADGES = { Critical: 'bg-red-600 text-white', High: 'bg-orange-500 text-white',
+                          Medium: 'bg-yellow-300 text-yellow-950', Low: 'bg-green-600 text-white' };
+
+// Make an element with optional classes and text. textContent = always plain text, never HTML.
+function makeElement(tag, className, text = '') {
+  const element = document.createElement(tag);
+  element.className = className;
+  element.textContent = text;
+  return element;
+}
+
+// One incident row: "INC-0009 · Medical [Critical] · Katraj · waiting 3 min", linking to its page
+function incidentRow(incident, extraText, extraClass) {
+  const row = makeElement('li', '');
+  const link = makeElement('a', 'flex flex-wrap items-center gap-2 rounded-xl bg-slate-800 hover:bg-slate-700 px-3 py-2 text-sm');
+  link.href = incident.url;
+  link.append(
+    makeElement('span', 'font-black tracking-wide', incident.code),
+    makeElement('span', '', incident.category),
+    makeElement('span', `px-2 py-0.5 rounded-full text-xs font-bold ${SEVERITY_BADGES[incident.severity]}`, incident.severity),
+    makeElement('span', 'text-slate-400', `${incident.area} · ${incident.minutes_waiting} min`),
+    makeElement('span', `ml-auto font-bold ${extraClass}`, extraText),
+  );
+  row.append(link);
+  return row;
+}
+
+function updateCommand(command) {
+  if (!document.getElementById('cc-active')) return;  // not on the Command Centre page
+  document.getElementById('cc-active').textContent = command.counts.active;
+  document.getElementById('cc-critical').textContent = command.counts.critical;
+  document.getElementById('cc-uncovered').textContent = command.counts.uncovered;
+
+  // Resources table: "Ambulance 0 / 4 · 4 deployed · SHORTAGE"
+  document.getElementById('cc-resources').replaceChildren(...command.resources.map((r) => {
+    const row = makeElement('tr', 'border-t border-slate-800');
+    const tag = makeElement('td', 'py-2 text-right');
+    if (r.shortage) tag.append(makeElement('span', 'px-2 py-0.5 rounded bg-red-600 text-white text-xs font-black tracking-wider', 'SHORTAGE'));
+    row.append(
+      makeElement('td', 'py-2 pr-3 font-semibold', r.kind),
+      makeElement('td', `py-2 pr-3 font-bold whitespace-nowrap ${r.shortage ? 'text-red-400' : 'text-green-400'}`, `${r.available} / ${r.total}`),
+      makeElement('td', 'py-2 pr-3 text-slate-300', r.deployed),
+      tag,
+    );
+    return row;
+  }));
+
+  // Shortage warnings: incidents with no resource
+  const uncovered = document.getElementById('cc-uncovered-list');
+  if (command.uncovered.length === 0) {
+    uncovered.replaceChildren(makeElement('li', 'text-green-400 text-sm', '✅ Every active incident has a resource.'));
+  } else {
+    uncovered.replaceChildren(...command.uncovered.map((i) => incidentRow(i, 'NO RESOURCE', 'text-orange-400')));
+  }
+
+  // Critical incidents and their resources
+  const critical = document.getElementById('cc-critical-list');
+  if (command.critical.length === 0) {
+    critical.replaceChildren(makeElement('li', 'text-green-400 text-sm', 'No critical incidents right now.'));
+  } else {
+    critical.replaceChildren(...command.critical.map((i) => i.resources.length
+      ? incidentRow(i, i.resources.join(', '), 'text-green-400')
+      : incidentRow(i, 'NO RESOURCE', 'text-red-400')));
+  }
+}
+
 // ---------- Poll the server every 5 seconds ----------
 function poll() {
   fetch(liveUrl)
     .then((response) => response.json())
     .then((data) => {
       updateStats(data.stats);
+      checkForNewIncident(data.latest);  // first say which incident arrived...
+      updateThreat(data.command.threat); // ...then whether the threat level went up
+      updateCommand(data.command);
       drawMap(data);
-      checkForNewIncident(data.latest);
       liveStatus.textContent = 'Live · updated ' + new Date().toLocaleTimeString();
     })
     .catch(() => { liveStatus.textContent = '⚠ Connection lost, retrying…'; });

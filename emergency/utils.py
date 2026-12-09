@@ -2,6 +2,7 @@
 import math
 from datetime import timedelta
 
+from django.db import transaction
 from django.utils import timezone
 
 # Words that make an emergency more serious. Checked from most to least serious.
@@ -10,6 +11,15 @@ HIGH_WORDS = ['injured', 'bleeding', 'smoke', 'gas smell', 'water entering']
 
 # These categories are always at least High, even with no keywords
 ALWAYS_HIGH_CATEGORIES = ['Fire', 'Building Collapse']
+
+# An incident with one of these statuses is closed (no more help needed)
+FINAL_STATUSES = ['Resolved', 'False alarm']
+
+# A job (Assignment) with one of these statuses is finished; any other status means "active"
+FINISHED_JOB_STATUSES = ['Completed', 'Reallocated']
+
+# The status an incident gets when its only team is moved to a more critical emergency
+AWAITING_RESOURCE = 'Verified – awaiting resource'
 
 
 def haversine_km(lat1, lon1, lat2, lon2):
@@ -119,7 +129,10 @@ def auto_dispatch_resources(incident, user=None):
             incident.latitude, incident.longitude, resource.latitude, resource.longitude,
         ), default=None)
         if nearest:
-            assign_resource(incident, nearest, user)
+            try:
+                assign_resource(incident, nearest, user)
+            except ValueError:
+                continue  # it already has a job (wrongly marked Available): skip it, never block the report
             dispatched.append(nearest)
     return dispatched
 
@@ -152,7 +165,7 @@ def change_incident_status(incident, status, user, note=''):
     if status in SYNC_FOR_STATUS:
         assignment_status, resource_status = SYNC_FOR_STATUS[status]
         # Only assignments that are not finished yet
-        for assignment in incident.assignments.exclude(status='Completed'):
+        for assignment in incident.assignments.exclude(status__in=FINISHED_JOB_STATUSES):
             assignment.status = assignment_status
             if assignment_status == 'Completed':
                 assignment.completed_at = timezone.now()
@@ -162,15 +175,22 @@ def change_incident_status(incident, status, user, note=''):
 
 
 def assign_resource(incident, resource, user):
-    """Send a resource to an incident and record it in the timeline."""
-    from .models import Assignment, IncidentUpdate
+    """Send a resource to an incident and record it in the timeline. Raises ValueError if it already has a job."""
+    from .models import Assignment
 
-    Assignment.objects.create(incident=incident, resource=resource, assigned_by=user)
-    resource.status = 'Assigned'
-    resource.save()
+    with transaction.atomic():  # all steps happen, or none
+        check_no_active_job(resource)  # rule: a resource can never have two active jobs
+        Assignment.objects.create(incident=incident, resource=resource, assigned_by=user)
+        resource.status = 'Assigned'
+        resource.save()
+        log_new_resource(incident, user, f'{resource.code} ({resource.kind}) assigned.')
 
-    note = f'{resource.code} ({resource.kind}) assigned.'
-    if incident.status in ('Reported', 'Verified'):
+
+def log_new_resource(incident, user, note):
+    """Timeline row for a resource that was just sent; moves the incident to 'Resource Assigned' if needed."""
+    from .models import IncidentUpdate
+
+    if incident.status in ('Reported', 'Verified', AWAITING_RESOURCE):
         change_incident_status(incident, 'Resource Assigned', user, note)
     else:
         # Already further along (e.g. En route): keep the status, just log the extra resource
@@ -242,7 +262,7 @@ def responder_update(assignment, new_status, user):
 
     # 2. Completed: resolve the incident only when the LAST unit finishes
     if new_status == 'Completed':
-        still_working = incident.assignments.exclude(status='Completed').count()
+        still_working = incident.assignments.exclude(status__in=FINISHED_JOB_STATUSES).count()
         if still_working == 0:
             change_incident_status(incident, 'Resolved', user, f'{kind} completed its work. Incident resolved.')
         else:
@@ -256,3 +276,213 @@ def responder_update(assignment, new_status, user):
         incident.save()
     note = f'{kind} is on the way.' if new_status == 'En route' else f'{kind} has arrived.'
     IncidentUpdate.objects.create(incident=incident, status=incident.status, note=note, by=user)
+
+
+# ---------- Phase 2, Challenge 1: resource shortage and reallocation ----------
+
+# From least to most serious. Used to compare two severities.
+SEVERITY_ORDER = ['Low', 'Medium', 'High', 'Critical']
+
+# Only a team that has not reached the scene yet may be moved. A team that has Arrived is
+# already treating people, so we never pull it away.
+MOVABLE_JOB_STATUSES = ['Assigned', 'En route']
+
+
+def is_lower_priority(severity, other_severity):
+    """True if severity is less serious than other_severity, e.g. ('High', 'Critical') -> True."""
+    return SEVERITY_ORDER.index(severity) < SEVERITY_ORDER.index(other_severity)
+
+
+def active_job_of(resource):
+    """Return the resource's unfinished job (an Assignment), or None if it has no job."""
+    return resource.assignments.exclude(status__in=FINISHED_JOB_STATUSES).first()
+
+
+def active_jobs_on(incident):
+    """Return the incident's unfinished jobs (the resources still helping it)."""
+    return incident.assignments.exclude(status__in=FINISHED_JOB_STATUSES)
+
+
+def check_no_active_job(resource):
+    """Raise ValueError if the resource already has an active job (a resource can never have two)."""
+    job = active_job_of(resource)
+    if job is not None:
+        raise ValueError(f'{resource.code} is already on {job.incident.code}. '
+                         'A resource can never have two active jobs.')
+
+
+def reallocation_problem(job, to_incident):
+    """Return why this job's resource may NOT be moved to to_incident, or '' if it may."""
+    if job.status not in MOVABLE_JOB_STATUSES:
+        return 'Cannot reallocate (already working on site)'
+    if not is_lower_priority(job.incident.severity, to_incident.severity):
+        return 'Cannot reallocate (equal or higher priority)'
+    return ''
+
+
+def busy_resources_for(incident):
+    """Busy resources of the right kind for this incident, nearest first, and whether each may be moved here."""
+    from .models import Resource
+
+    rows = []
+    for resource in Resource.objects.filter(kind__in=resource_kinds_for(incident.category)):
+        job = active_job_of(resource)
+        if job is None or job.incident_id == incident.pk:
+            continue  # no job (free or offline), or already helping this incident
+        current = job.incident
+        others = [other.resource.code for other in active_jobs_on(current).exclude(pk=job.pk)]
+        if others:
+            confirm_text = f'{current.code} ({current.severity}) will still have {", ".join(others)}. Move {resource.code} here?'
+        else:
+            confirm_text = f'{current.code} ({current.severity}) will be left without a resource. Continue?'
+        distance = haversine_km(incident.latitude, incident.longitude, resource.latitude, resource.longitude)
+        rows.append({
+            'resource': resource,
+            'job': job,
+            'current': current,
+            'area': nearest_area(current.latitude, current.longitude),
+            'distance_km': round(distance, 1),
+            'eta_minutes': approx_eta_minutes(distance),
+            'problem': reallocation_problem(job, incident),  # '' means the button is shown
+            'confirm_text': confirm_text,
+        })
+    rows.sort(key=lambda row: row['distance_km'])  # nearest first
+    return rows
+
+
+def reallocate_resource(resource, from_incident, to_incident, user):
+    """Move a resource from a less serious incident to a more serious one. Raises ValueError if not allowed."""
+    from .models import Assignment, IncidentUpdate, Resource
+
+    # transaction.atomic(): every step below happens, or (if anything fails) none of them do
+    with transaction.atomic():
+        # Lock this resource's row so two Control Room users can't move it at the same moment
+        resource = Resource.objects.select_for_update().get(pk=resource.pk)
+        job = active_job_of(resource)
+        if job is None or job.incident_id != from_incident.pk:
+            raise ValueError(f'{resource.code} is no longer on {from_incident.code}. Please refresh the page.')
+        if to_incident.status in FINAL_STATUSES:
+            raise ValueError(f'{to_incident.code} is already closed.')
+        problem = reallocation_problem(job, to_incident)
+        if problem:
+            raise ValueError(f'{resource.code}: {problem}.')
+
+        # 1. Stop the old job
+        job.status = 'Reallocated'
+        job.completed_at = timezone.now()
+        job.save()
+
+        # 2. Start the new job (the old one is finished now, so this check must pass)
+        check_no_active_job(resource)
+        Assignment.objects.create(incident=to_incident, resource=resource, assigned_by=user)
+        resource.status = 'Assigned'
+        resource.save()
+
+        # 3. Timeline of the new incident
+        log_new_resource(to_incident, user, f'{resource.code} reallocated to {to_incident.code} '
+                                            f'({to_incident.severity}) from {from_incident.code}.')
+
+        # 4. Timeline of the old incident: is anyone still helping it?
+        taken = f'{resource.code} taken for {to_incident.code} ({to_incident.severity}).'
+        still_there = active_jobs_on(from_incident).count()
+        if still_there == 0:
+            change_incident_status(from_incident, AWAITING_RESOURCE, user, f'{taken} No resource assigned now.')
+        else:
+            IncidentUpdate.objects.create(incident=from_incident, status=from_incident.status, by=user,
+                                          note=f'{taken} {still_there} other unit(s) still assigned.')
+
+
+# ---------- Phase 2, Challenge 2: Command Centre ----------
+
+THREAT_LEVELS = ['NORMAL', 'ELEVATED', 'CRITICAL']  # from calm to worst
+
+
+def uncovered_incidents():
+    """Active incidents (not Resolved / False alarm) that have no active assignment, oldest first."""
+    from .models import Incident
+
+    active = Incident.objects.exclude(status__in=FINAL_STATUSES).order_by('created_at')
+    return [incident for incident in active if not active_jobs_on(incident).exists()]
+
+
+def threat_level():
+    """Return {'level': NORMAL / ELEVATED / CRITICAL, 'reasons': [...]} using simple fixed rules."""
+    from .models import Incident, Resource
+
+    active = Incident.objects.exclude(status__in=FINAL_STATUSES)
+    critical_count = active.filter(severity='Critical').count()
+    uncovered = uncovered_incidents()
+    available = Resource.objects.filter(status='Available').count()
+
+    # CRITICAL rules: 2+ critical incidents, or a High/Critical incident with no resource
+    critical_reasons = []
+    if critical_count >= 2:
+        critical_reasons.append(f'{critical_count} critical incidents active')
+    for incident in uncovered:
+        if incident.severity in ('High', 'Critical'):
+            critical_reasons.append(f'{incident.code} ({incident.severity}) has no resource')
+
+    # ELEVATED rules: 1 critical incident, any other incident with no resource, or under 2 free resources
+    elevated_reasons = []
+    if critical_count == 1:
+        elevated_reasons.append('1 critical incident active')
+    for incident in uncovered:
+        if incident.severity not in ('High', 'Critical'):
+            elevated_reasons.append(f'{incident.code} ({incident.severity}) has no resource')
+    if available < 2:
+        elevated_reasons.append(f'Only {available} resource(s) available')
+
+    if critical_reasons:
+        level = 'CRITICAL'
+    elif elevated_reasons:
+        level = 'ELEVATED'
+    else:
+        level = 'NORMAL'
+    return {'level': level, 'reasons': critical_reasons + elevated_reasons}
+
+
+def resources_by_kind():
+    """For each resource kind: how many are Available, Deployed (on a job) and in total."""
+    from .models import RESOURCE_KIND_CHOICES, Resource
+
+    rows = []
+    for kind, label in RESOURCE_KIND_CHOICES:
+        resources = Resource.objects.filter(kind=kind)
+        available = resources.filter(status='Available').count()
+        rows.append({
+            'kind': kind,
+            'available': available,
+            'deployed': resources.filter(status__in=['Assigned', 'En route', 'Busy']).count(),
+            'total': resources.count(),
+            'shortage': available == 0,
+        })
+    return rows
+
+
+def incident_summary(incident):
+    """Short, safe facts about one incident for the Command Centre lists."""
+    return {
+        'code': incident.code,
+        'category': incident.category,
+        'severity': incident.severity,
+        'status': incident.status,
+        'area': nearest_area(incident.latitude, incident.longitude),
+        'minutes_waiting': int((timezone.now() - incident.created_at).total_seconds() // 60),
+        'resources': [job.resource.code for job in active_jobs_on(incident)],
+    }
+
+
+def command_centre_data():
+    """Everything the Command Centre shows: threat level, counts, resources, shortages, critical incidents."""
+    from .models import Incident
+
+    active = Incident.objects.exclude(status__in=FINAL_STATUSES)
+    uncovered = uncovered_incidents()
+    critical = active.filter(severity='Critical').order_by('created_at')
+    return {
+        'threat': threat_level(),
+        'counts': {'active': active.count(), 'critical': critical.count(), 'uncovered': len(uncovered)},
+        'resources': resources_by_kind(),
+        'uncovered': [incident_summary(incident) for incident in uncovered],
+        'critical': [incident_summary(incident) for incident in critical],
+    }

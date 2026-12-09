@@ -26,6 +26,8 @@ SEVERITY_CHOICES = [
 INCIDENT_STATUS_CHOICES = [
     ('Reported', 'Reported'),
     ('Verified', 'Verified'),
+    # Its team was moved to a more critical emergency; it is waiting for a new one
+    ('Verified – awaiting resource', 'Verified – awaiting resource'),
     ('Resource Assigned', 'Resource Assigned'),
     ('En route', 'En route'),
     ('Arrived', 'Arrived'),
@@ -54,6 +56,7 @@ ASSIGNMENT_STATUS_CHOICES = [
     ('En route', 'En route'),
     ('Arrived', 'Arrived'),
     ('Completed', 'Completed'),
+    ('Reallocated', 'Reallocated'),  # this job was stopped: the resource went to a more critical incident
 ]
 
 
@@ -73,7 +76,7 @@ class Incident(models.Model):
     # Private: only the Control Room may see these two fields
     reporter_name = models.CharField(max_length=100, blank=True)
     reporter_phone = models.CharField(max_length=20, blank=True)
-    status = models.CharField(max_length=20, choices=INCIDENT_STATUS_CHOICES, default='Reported')
+    status = models.CharField(max_length=30, choices=INCIDENT_STATUS_CHOICES, default='Reported')
     is_verified = models.BooleanField(default=False)
     # If this report looks like a repeat of an earlier one, point to that one (never delete it)
     duplicate_of = models.ForeignKey('self', null=True, blank=True, on_delete=models.SET_NULL,
@@ -146,7 +149,7 @@ class IncidentUpdate(models.Model):
     """One row in an incident's timeline (every status change adds one)."""
 
     incident = models.ForeignKey(Incident, on_delete=models.CASCADE, related_name='updates')
-    status = models.CharField(max_length=20, choices=INCIDENT_STATUS_CHOICES)
+    status = models.CharField(max_length=30, choices=INCIDENT_STATUS_CHOICES)
     note = models.TextField(blank=True)
     by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)  # empty = citizen/system
     created_at = models.DateTimeField(auto_now_add=True)
