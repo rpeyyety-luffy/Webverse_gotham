@@ -1,0 +1,30 @@
+{% extends "emergency/base.html" %}
+
+{% block title %}Login – WEBVERSE{% endblock %}
+
+{% block content %}
+<section class="max-w-sm mx-auto mt-6 bg-blue-950 border border-blue-800 rounded-xl p-6">
+  <h1 class="text-2xl font-extrabold mb-1">Control Room login</h1>
+  <p class="text-slate-400 text-sm mb-4">For authorised staff only. Citizens do not need to log in.</p>
+
+  {% if form.errors %}
+    <div class="bg-red-950 border border-red-700 rounded-lg p-3 mb-4">Wrong username or password.</div>
+  {% endif %}
+
+  <form method="post" class="grid gap-3">
+    {% csrf_token %}
+    <!-- "next" remembers which page you wanted before being asked to log in -->
+    <input type="hidden" name="next" value="{{ next }}">
+    <label class="font-semibold">Username
+      <input type="text" name="username" required autofocus
+             class="mt-1 w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2">
+    </label>
+    <label class="font-semibold">Password
+      <input type="password" name="password" required
+             class="mt-1 w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2">
+    </label>
+    <button type="submit" class="mt-2 bg-blue-600 hover:bg-blue-700 font-bold py-2 rounded-lg">Log in</button>
+  </form>
+  <p class="text-slate-500 text-xs mt-4">Demo login (SIMULATED): control / demo1234</p>
+</section>
+{% endblock %}

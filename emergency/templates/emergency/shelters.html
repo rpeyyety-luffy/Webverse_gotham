@@ -1,0 +1,65 @@
+{% extends "emergency/base.html" %}
+
+{% block title %}Shelters – WEBVERSE{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+{% endblock %}
+
+{% block content %}
+<h1 class="text-2xl font-extrabold mb-1">Shelters in Pune</h1>
+<p class="text-slate-400 mb-4">Safe places to go during a disaster. Call ahead if you can.</p>
+
+<!-- Filters: a plain GET form, so the choices appear in the URL -->
+<form method="get" class="flex flex-wrap items-center gap-3 mb-4">
+  <select name="category" class="rounded-lg bg-slate-900 border border-slate-700 px-3 py-2">
+    <option value="">All disaster types</option>
+    {% for value, label in category_choices %}
+      <option value="{{ value }}" {% if value == category %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <label class="flex items-center gap-2">
+    <input type="checkbox" name="open" value="1" {% if open_only %}checked{% endif %} class="w-5 h-5"> Open only
+  </label>
+  <button type="submit" class="bg-blue-600 hover:bg-blue-700 font-bold px-4 py-2 rounded-lg">Filter</button>
+  <a href="{% url 'shelters' %}" class="text-slate-400 hover:text-white">Clear</a>
+</form>
+
+<div id="map" class="h-80 rounded-xl border border-slate-700 relative z-0 mb-5"></div>
+
+<div class="grid md:grid-cols-2 gap-4">
+  {% for shelter in shelters %}
+    {% include "emergency/shelter_card.html" with shelter=shelter %}
+  {% empty %}
+    <p class="text-slate-400">No shelters match these filters.</p>
+  {% endfor %}
+</div>
+
+<!-- json_script puts the Python list into the page as safe JSON data for the map -->
+{{ map_points|json_script:"shelter-data" }}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const points = JSON.parse(document.getElementById('shelter-data').textContent);
+  const map = L.map('map').setView([18.5204, 73.8567], 12);  // centre of Pune
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(map);
+
+  points.forEach((p) => {
+    const icon = L.divIcon({
+      html: `<div style="font-size:24px;${p.is_open ? '' : 'opacity:0.4'}">🏫</div>`,
+      className: '', iconSize: [28, 28], iconAnchor: [14, 14],
+    });
+    // Build the popup with text nodes so names are always shown as plain text
+    const popup = document.createElement('div');
+    const name = document.createElement('b');
+    name.textContent = p.name;
+    popup.append(name, document.createElement('br'),
+                 `${p.occupancy}/${p.capacity} people · ${p.is_open ? 'Open' : 'CLOSED'}`);
+    L.marker([p.lat, p.lon], { icon }).bindPopup(popup).addTo(map);
+  });
+</script>
+{% endblock %}

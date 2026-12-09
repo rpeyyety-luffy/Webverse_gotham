@@ -62,6 +62,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'emergency.context_processors.roles',  # is_control_room / is_responder for the nav bar
             ],
         },
     },
@@ -121,8 +122,10 @@ STATIC_URL = 'static/'
 MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
-# Where to send users after logging in / when login is required
-LOGIN_URL = '/admin/login/'
+# Our own login page, and where to go after logging in / out
+LOGIN_URL = 'login'
+LOGIN_REDIRECT_URL = 'after_login'  # picks the right page for each role
+LOGOUT_REDIRECT_URL = 'home'
 
 
 # Email

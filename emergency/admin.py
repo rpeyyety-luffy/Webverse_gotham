@@ -22,7 +22,7 @@ class IncidentAdmin(admin.ModelAdmin):
 
 @admin.register(Resource)
 class ResourceAdmin(admin.ModelAdmin):
-    list_display = ('code', 'kind', 'station_name', 'status', 'phone')
+    list_display = ('code', 'kind', 'station_name', 'status', 'responder', 'phone')
     list_filter = ('kind', 'status')
     search_fields = ('code', 'station_name')
 

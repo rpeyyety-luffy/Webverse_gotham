@@ -7,18 +7,7 @@ from django.utils import timezone
 
 from emergency.models import (Assignment, EmergencyContact, Incident, IncidentUpdate,
                               Resource, SafetyGuide, Shelter)
-
-# Approximate centre of each Pune locality (latitude, longitude)
-AREAS = {
-    'Kothrud': (18.5074, 73.8077),
-    'Shivajinagar': (18.5308, 73.8475),
-    'Swargate': (18.5018, 73.8636),
-    'Hadapsar': (18.5089, 73.9260),
-    'Baner': (18.5590, 73.7868),
-    'Bibwewadi': (18.4690, 73.8640),
-    'Sinhagad Road': (18.4800, 73.8200),
-    'Katraj': (18.4529, 73.8652),
-}
+from emergency.utils import PUNE_AREAS as AREAS  # locality centres, shared with the alerts page
 
 # (code, kind, area, status)
 RESOURCES = [
@@ -39,17 +28,17 @@ RESOURCES = [
 # (name, area, capacity, occupancy, facilities, is_open, suitable_for)
 SHELTERS = [
     ('Kothrud Municipal School (SIMULATED)', 'Kothrud', 300, 40, 'Water, Food, First aid, Toilets', True,
-     'Flood,Fire,Earthquake,Building Collapse,Gas Leak/Industrial,Other'),
+     'Flood,Fire,Earthquake,Building Collapse,Gas Leak/Industrial,Medical,Other'),
     ('Shivajinagar Community Hall (SIMULATED)', 'Shivajinagar', 200, 150, 'Water, Food, Beds', True,
      'Flood,Fire,Gas Leak/Industrial,Other'),
     ('Swargate Sports Stadium (SIMULATED)', 'Swargate', 1000, 120, 'Water, Food, Medical camp, Toilets', True,
-     'Earthquake,Building Collapse,Flood,Fire,Landslide,Other'),
+     'Earthquake,Building Collapse,Flood,Fire,Landslide,Medical,Other'),
     ('Hadapsar Marriage Hall (SIMULATED)', 'Hadapsar', 250, 0, 'Water, Toilets', True,
      'Flood,Fire,Gas Leak/Industrial,Other'),
     ('Baner High School (SIMULATED)', 'Baner', 400, 0, 'Water, Food, First aid', False,
-     'Flood,Earthquake,Landslide,Other'),
+     'Flood,Earthquake,Landslide,Medical,Other'),
     ('Katraj Community Centre (SIMULATED)', 'Katraj', 350, 60, 'Water, Food, First aid, Beds', True,
-     'Landslide,Flood,Earthquake,Building Collapse,Other'),
+     'Landslide,Flood,Earthquake,Building Collapse,Medical,Other'),
 ]
 
 # (category, severity, area, landmark, description, status, minutes_ago, resource_code_or_None)
@@ -145,6 +134,8 @@ class Command(BaseCommand):
         self.clear_old_data()
         users = self.create_users()
         self.create_resources()
+        # responder1 crews these two: FT-02 is already on a job, AMB-01 is free to assign in the demo
+        Resource.objects.filter(code__in=['FT-02', 'AMB-01']).update(responder=users['responder'])
         self.create_shelters()
         self.create_incidents(users['control'])
         self.create_safety_info()

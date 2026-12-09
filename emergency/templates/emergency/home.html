@@ -1,0 +1,37 @@
+{% extends "emergency/base.html" %}
+
+{% block content %}
+<section class="text-center py-6">
+  <h1 class="text-3xl sm:text-4xl font-extrabold">Emergency in Pune?</h1>
+  <p class="text-slate-300 mt-2">Tap the type of emergency to report it. Help is coordinated by the Control Room.</p>
+  <a href="tel:112" class="inline-block mt-5 bg-red-600 hover:bg-red-700 text-white text-xl font-bold px-8 py-4 rounded-xl">
+    📞 Life in danger? Call 112 now
+  </a>
+</section>
+
+<!-- One big button per category; it opens the report form with that category picked -->
+<section class="grid grid-cols-2 sm:grid-cols-3 gap-4 mt-4">
+  {% for category, icon in categories %}
+    <a href="{% url 'report' %}?category={{ category|urlencode }}"
+       class="bg-blue-950 hover:bg-blue-900 border border-blue-800 rounded-xl p-5 text-center">
+      <div class="text-4xl">{{ icon }}</div>
+      <div class="mt-2 text-lg font-bold">{{ category }}</div>
+    </a>
+  {% endfor %}
+</section>
+
+<section class="grid sm:grid-cols-3 gap-4 mt-8">
+  <a href="{% url 'track' %}" class="bg-slate-900 border border-slate-700 rounded-xl p-4 hover:border-blue-500">
+    <div class="font-bold">🔎 Track my report</div>
+    <div class="text-slate-400 text-sm">Enter your incident code, e.g. INC-0001</div>
+  </a>
+  <a href="/shelters/" class="bg-slate-900 border border-slate-700 rounded-xl p-4 hover:border-blue-500">
+    <div class="font-bold">🏫 Find a shelter</div>
+    <div class="text-slate-400 text-sm">Nearest open shelters on a map</div>
+  </a>
+  <a href="/safety/" class="bg-slate-900 border border-slate-700 rounded-xl p-4 hover:border-blue-500">
+    <div class="font-bold">🛟 Safety tips</div>
+    <div class="text-slate-400 text-sm">What to do before, during and after</div>
+  </a>
+</section>
+{% endblock %}

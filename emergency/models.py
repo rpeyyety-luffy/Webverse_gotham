@@ -105,6 +105,8 @@ class Resource(models.Model):
     longitude = models.FloatField()
     status = models.CharField(max_length=20, choices=RESOURCE_STATUS_CHOICES, default='Available')
     phone = models.CharField(max_length=20, blank=True)
+    # The responder (user account) who crews this vehicle/team. Empty = nobody linked yet.
+    responder = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='resources')
 
     class Meta:
         ordering = ['code']
@@ -163,6 +165,16 @@ class Shelter(models.Model):
     class Meta:
         ordering = ['name']
 
+    def suitable_categories(self):
+        """Turn "Flood,Fire" into ['Flood', 'Fire']."""
+        return [c.strip() for c in self.suitable_for.split(',')]
+
+    def occupancy_percent(self):
+        """How full the shelter is, 0–100, for the capacity bar."""
+        if self.capacity == 0:
+            return 100
+        return min(100, round(self.current_occupancy / self.capacity * 100))
+
     def __str__(self):
         return self.name
 
@@ -175,6 +187,14 @@ class SafetyGuide(models.Model):
     before = models.TextField()
     during = models.TextField()
     after = models.TextField()
+
+    def sections(self):
+        """Return [('Before', [tip, tip]), ('During', [...]), ('After', [...])] for the templates."""
+        return [
+            # splitlines() cuts the text at each new line; "if tip.strip()" skips empty lines
+            (title, [tip for tip in text.splitlines() if tip.strip()])
+            for title, text in [('Before', self.before), ('During', self.during), ('After', self.after)]
+        ]
 
     def __str__(self):
         return f'Safety guide: {self.category}'

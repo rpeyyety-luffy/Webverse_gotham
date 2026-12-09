@@ -1,0 +1,21 @@
+{% extends "emergency/base.html" %}
+
+{% block title %}Safety tips – WEBVERSE{% endblock %}
+
+{% block content %}
+<h1 class="text-2xl font-extrabold mb-1">Safety tips</h1>
+<p class="text-slate-400 mb-4">Choose a disaster type to see what to do before, during and after.</p>
+
+<section class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+  {% for category, icon, slug in categories %}
+    <a href="{% url 'safety_detail' slug %}"
+       class="bg-blue-950 hover:bg-blue-900 border border-blue-800 rounded-xl p-5 text-center">
+      <div class="text-4xl">{{ icon }}</div>
+      <div class="mt-2 text-lg font-bold">{{ category }}</div>
+    </a>
+  {% endfor %}
+</section>
+
+<h2 class="text-xl font-bold mt-8 mb-3">📞 Emergency numbers</h2>
+{% include "emergency/contacts.html" with contacts=contacts %}
+{% endblock %}

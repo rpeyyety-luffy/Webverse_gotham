@@ -1,0 +1,14 @@
+{% comment %}
+  Emergency phone numbers as big tap-to-call buttons. Use: {% include "emergency/contacts.html" with contacts=contacts %}
+{% endcomment %}
+<div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+  {% for contact in contacts %}
+    <a href="tel:{{ contact.number }}" class="bg-red-950 hover:bg-red-900 border border-red-800 rounded-xl p-4 text-center">
+      <div class="text-3xl font-extrabold text-red-400">{{ contact.number }}</div>
+      <div class="font-bold">{{ contact.name }}</div>
+      <div class="text-slate-400 text-xs">{{ contact.description }}</div>
+    </a>
+  {% empty %}
+    <p class="text-slate-400">No contacts yet. In an emergency, call 112.</p>
+  {% endfor %}
+</div>

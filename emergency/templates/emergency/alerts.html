@@ -1,0 +1,52 @@
+{% extends "emergency/base.html" %}
+
+{% block title %}Active alerts – WEBVERSE{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+{% endblock %}
+
+{% block content %}
+<h1 class="text-2xl font-extrabold mb-1">Active alerts in Pune</h1>
+<p class="text-slate-400 mb-4">Verified emergencies only, shown by area. Avoid these areas if you can.</p>
+
+<div id="map" class="h-80 rounded-xl border border-slate-700 relative z-0 mb-5"></div>
+
+<div class="grid gap-3">
+  {% for alert in alerts %}
+    <div class="bg-slate-900 border border-slate-700 rounded-xl p-4 flex flex-wrap items-center gap-3">
+      <span class="text-3xl">{{ alert.icon }}</span>
+      <div class="flex-1 min-w-[12rem]">
+        <div class="font-bold text-lg">{{ alert.category }} near {{ alert.area }}</div>
+        <div class="text-slate-400 text-sm">Reported {{ alert.created_at|date:"d M, H:i" }}</div>
+      </div>
+      {% include "emergency/badge.html" with value=alert.severity %}
+      {% include "emergency/badge.html" with value=alert.status %}
+      <a href="{% url 'safety_detail' alert.safety_slug %}" class="text-blue-400 underline text-sm">Safety tips →</a>
+    </div>
+  {% empty %}
+    <p class="text-slate-400">No active alerts right now. ✅</p>
+  {% endfor %}
+</div>
+
+{{ map_points|json_script:"alert-data" }}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const SEVERITY_COLOURS = { Critical: '#dc2626', High: '#f97316', Medium: '#facc15', Low: '#16a34a' };
+  const points = JSON.parse(document.getElementById('alert-data').textContent);
+  const map = L.map('map').setView([18.5204, 73.8567], 12);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(map);
+
+  // A 1 km circle around the AREA centre, never a pin on the exact spot
+  points.forEach((p) => {
+    L.circle([p.lat, p.lon], {
+      radius: 1000, color: SEVERITY_COLOURS[p.severity], fillOpacity: 0.25,
+    }).bindPopup(`${p.category} near ${p.area}`).addTo(map);
+  });
+</script>
+{% endblock %}

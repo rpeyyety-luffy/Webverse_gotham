@@ -1,0 +1,70 @@
+{% extends "emergency/base.html" %}
+
+{% block title %}My jobs – WEBVERSE{% endblock %}
+
+{% block head %}
+<!-- Reload every 15 seconds so new jobs from the Control Room appear -->
+<meta http-equiv="refresh" content="15">
+{% endblock %}
+
+{% block content %}
+<h1 class="text-2xl font-extrabold">My jobs</h1>
+<p class="text-slate-400 text-sm mb-4">
+  Your units:
+  {% for r in my_resources %}<strong class="text-slate-200">{{ r.code }}</strong> ({{ r.kind }}, {{ r.status }}){% if not forloop.last %}, {% endif %}
+  {% empty %}none linked yet – ask the admin to link your vehicle.{% endfor %}
+</p>
+
+<div class="grid gap-4">
+  {% for job, next_step in active_jobs %}
+    {% with incident=job.incident %}
+    <section class="bg-blue-950 border-2 rounded-xl p-4
+      {% if incident.severity == 'Critical' %}border-red-600{% elif incident.severity == 'High' %}border-orange-500{% else %}border-blue-800{% endif %}">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-xl font-extrabold text-yellow-400">{{ incident.code }}</span>
+        {% include "emergency/badge.html" with value=incident.severity %}
+        <span class="text-slate-400 text-sm">· {{ job.resource.code }}</span>
+        <span class="ml-auto">{% include "emergency/badge.html" with value=job.status %}</span>
+      </div>
+      <div class="mt-2 text-lg font-bold">{{ incident.category }}</div>
+      <div class="text-slate-300">📍 {{ incident.location_text }}</div>
+      <p class="text-slate-400 mt-1">{{ incident.description }}</p>
+
+      <div class="flex flex-col sm:flex-row-reverse gap-3 mt-4">
+
+        {% if next_step %}
+          <!-- Only the next valid step is shown: En route -> Arrived -> Completed -->
+          <form method="post" action="{% url 'responder_step' job.pk %}" class="flex-1">
+            {% csrf_token %}
+            <input type="hidden" name="status" value="{{ next_step }}">
+            <button class="w-full text-lg font-bold px-4 py-3 rounded-xl
+              {% if next_step == 'Completed' %}bg-green-600 hover:bg-green-700{% else %}bg-red-600 hover:bg-red-700{% endif %}">
+              {% if next_step == 'En route' %}🚨 Start: En route
+              {% elif next_step == 'Arrived' %}📍 Arrived on site
+              {% else %}✅ Job completed{% endif %}
+            </button>
+          </form>
+        {% endif %}
+        <!-- OpenStreetMap link: opens the exact spot (no Google Maps / API key) -->
+        <a href="https://www.openstreetmap.org/?mlat={{ incident.latitude }}&mlon={{ incident.longitude }}#map=17/{{ incident.latitude }}/{{ incident.longitude }}"
+           target="_blank" class="bg-slate-800 hover:bg-slate-700 px-4 py-3 rounded-xl font-semibold text-center">🗺️ Open in map</a>
+      </div>
+    </section>
+    {% endwith %}
+  {% empty %}
+    <div class="bg-slate-900 border border-slate-700 rounded-xl p-6 text-center text-slate-400">
+      No active jobs. New jobs from the Control Room appear here automatically.
+    </div>
+  {% endfor %}
+</div>
+
+{% if done_jobs %}
+  <h2 class="text-lg font-bold mt-8 mb-2">Recently completed</h2>
+  <ul class="grid gap-1 text-sm text-slate-400">
+    {% for job in done_jobs %}
+      <li>✅ {{ job.incident.code }} · {{ job.incident.category }} · {{ job.resource.code }} · {{ job.completed_at|date:"d M, H:i" }}</li>
+    {% endfor %}
+  </ul>
+{% endif %}
+<p class="text-slate-500 text-xs mt-6">This page refreshes every 15 seconds.</p>
+{% endblock %}
