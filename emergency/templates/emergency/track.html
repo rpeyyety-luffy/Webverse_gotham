@@ -45,6 +45,18 @@
           <div><dt class="eyebrow">Location</dt><dd class="font-semibold mt-0.5">{{ incident.location_text }}</dd></div>
           <div><dt class="eyebrow">Reported</dt><dd class="font-semibold mt-0.5">{{ incident.created_at|date:"d M Y, H:i" }}</dd></div>
         </dl>
+
+        {% if progress %}
+          <!-- Progress bar: green = done, dark = current step, grey = still to come -->
+          <ol class="grid grid-cols-6 gap-1.5 mt-5" aria-label="Progress">
+            {% for label, state in progress %}
+              <li {% if state == 'current' %}aria-current="step"{% endif %}>
+                <div class="h-2 rounded-full {% if state == 'done' %}bg-green-500{% elif state == 'current' %}bg-slate-900{% else %}bg-slate-200{% endif %}"></div>
+                <div class="text-[10px] sm:text-xs mt-1.5 leading-tight text-center {% if state == 'current' %}font-bold text-slate-900{% elif state == 'done' %}text-green-700{% else %}text-slate-400{% endif %}">{{ label }}</div>
+              </li>
+            {% endfor %}
+          </ol>
+        {% endif %}
       </section>
 
       {% if team_moved %}

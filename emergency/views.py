@@ -87,6 +87,12 @@ def home(request):
         'categories': [(value, CATEGORY_ICONS[value]) for value, label in CATEGORY_CHOICES],
         'ai_enabled': ai_is_enabled(),
         'city_status': city_status(),  # public badge: level + top reason, no incident codes
+        # Small public counts. Only verified incidents are counted (public pages never show unverified ones)
+        'home_stats': {
+            'active': Incident.objects.filter(is_verified=True).exclude(status__in=FINAL_STATUSES).count(),
+            'teams': Resource.objects.filter(status='Available').count(),
+            'shelters': Shelter.objects.filter(is_open=True).count(),
+        },
     })
 
 
@@ -153,6 +159,23 @@ def report_done(request, code):
     })
 
 
+# Steps on the track page progress bar: (label shown, status that reaches this step)
+TRACK_STEPS = [('Reported', 'Reported'), ('Verified', 'Verified'), ('Assigned', 'Resource Assigned'),
+               ('En route', 'En route'), ('Arrived', 'Arrived'), ('Resolved', 'Resolved')]
+
+
+def track_progress(status):
+    """List of (label, 'done' / 'current' / 'todo') for the progress bar, or [] for a false alarm."""
+    statuses = [step_status for label, step_status in TRACK_STEPS]
+    if status == AWAITING_RESOURCE:  # its team was moved: back to "Verified"
+        status = 'Verified'
+    if status not in statuses:  # e.g. "False alarm": no bar
+        return []
+    current = statuses.index(status)
+    return [(label, 'done' if i < current else 'current' if i == current else 'todo')
+            for i, (label, step_status) in enumerate(TRACK_STEPS)]
+
+
 def track(request, code=None):
     """Track page: enter a code, then see the incident's status and timeline."""
     # The search box sends ?code=..., so move it into the URL (/track/INC-0001/)
@@ -194,6 +217,7 @@ def track(request, code=None):
         # Its team was moved to a more critical emergency (see utils.reallocate_resource)
         'team_moved': incident is not None and incident.status == AWAITING_RESOURCE,
         'auto_refresh': incident is not None and incident.status not in FINAL_STATUSES,
+        'progress': track_progress(incident.status) if incident else [],
     })
 
 

@@ -30,6 +30,22 @@
 
   {% include "emergency/city_status.html" %}
 
+  <!-- Three small public counts (verified incidents only) -->
+  <div class="grid grid-cols-3 gap-2 sm:gap-3 mb-6">
+    <div class="card p-3 text-center">
+      <div class="text-2xl font-black">{{ home_stats.active }}</div>
+      <div class="text-xs muted leading-tight">Active incidents</div>
+    </div>
+    <div class="card p-3 text-center">
+      <div class="text-2xl font-black text-green-700">{{ home_stats.teams }}</div>
+      <div class="text-xs muted leading-tight">Teams available</div>
+    </div>
+    <div class="card p-3 text-center">
+      <div class="text-2xl font-black text-blue-700">{{ home_stats.shelters }}</div>
+      <div class="text-xs muted leading-tight">Open shelters</div>
+    </div>
+  </div>
+
   <!-- Step indicator: report.js highlights the current step -->
   <ol class="flex items-center gap-2 text-sm font-semibold mb-5" aria-label="Steps">
     <li data-stepper="photo" class="flex items-center gap-2"><span class="step-dot">1</span>Photo</li>
@@ -90,6 +106,17 @@
         <a href="{% url 'alerts' %}" class="card p-4 hover:border-slate-400">
           <div class="font-bold">📢 Alerts</div><div class="text-sm muted">Active emergencies</div></a>
       </div>
+
+      <!-- How ResQ works, in three steps -->
+      <h2 class="section-title mt-8 mb-3">How ResQ works</h2>
+      <ol class="grid sm:grid-cols-3 gap-3">
+        <li class="card p-4"><div class="font-bold">1. 📣 Report</div>
+          <div class="text-sm muted">Photo, type and location. No login needed.</div></li>
+        <li class="card p-4"><div class="font-bold">2. 🚑 Team assigned</div>
+          <div class="text-sm muted">The Control Room verifies it and sends the nearest team.</div></li>
+        <li class="card p-4"><div class="font-bold">3. 🏫 Track &amp; find shelter</div>
+          <div class="text-sm muted">Follow your INC code, see the nearest shelter and safety tips.</div></li>
+      </ol>
     </section>
 
     <!-- ===================== STEP 1b: checking the photo ===================== -->
