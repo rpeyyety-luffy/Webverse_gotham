@@ -83,12 +83,13 @@
     <ul id="cc-critical-list" class="grid gap-2"><li class="text-slate-500 text-sm">Loading…</li></ul>
   </section>
 
-  <!-- 7. REAL critical emergencies around the world (global.js reads GDACS and USGS every 10 min) -->
+  <!-- 7. REAL emergencies around the world (global.js reads GDACS, USGS and NASA EONET every 10 min) -->
   <section class="rounded-2xl bg-slate-900 border border-slate-800 p-4 mt-4">
     <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-3">
-      <h2 class="text-sm font-bold tracking-widest text-cyan-400">🌍 GLOBAL CRITICAL EMERGENCIES</h2>
-      <span class="text-xs text-slate-400">Real world data, last 30 days · Orange and Red alerts only · not part of our simulated Pune demo</span>
+      <h2 class="text-sm font-bold tracking-widest text-cyan-400">🌍 GLOBAL EMERGENCIES</h2>
+      <span class="text-xs text-slate-400">Real world data, last 30 days · Red, Orange, Green alerts + NASA Watch · not part of our simulated Pune demo</span>
     </div>
+    <div id="global-filters" class="flex flex-wrap gap-2 mb-3" aria-label="Filter by disaster type"></div>
     <div id="global-map" class="map h-80 border-slate-800"></div>
     <div id="global-status" class="text-xs text-slate-400 mt-2">Loading global alerts…</div>
     <ul id="global-list" class="grid gap-2 mt-3 max-h-96 overflow-y-auto"></ul>
