@@ -11,6 +11,8 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
 import os
+import secrets
+import shutil
 import urllib.parse
 from pathlib import Path
 
@@ -25,11 +27,14 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 ON_VERCEL = os.environ.get('VERCEL') == '1'
 
 # SECURITY WARNING: keep the secret key used in production secret!
-# Live site: read from the DJANGO_SECRET_KEY setting in Vercel. Laptops: use this dev-only key.
-SECRET_KEY = os.environ.get(
-    'DJANGO_SECRET_KEY',
-    'django-insecure-*i!+a-1te-xcwj1sz@wpwzhr=4zjdc%ympqa6_9yusrwu304!#',
-)
+# Live site: read from the DJANGO_SECRET_KEY setting in Vercel. If it isn't set, make a random one
+# (our repo is public, so the dev key below must NEVER be used online). Laptops: dev-only key.
+if os.environ.get('DJANGO_SECRET_KEY'):
+    SECRET_KEY = os.environ['DJANGO_SECRET_KEY']
+elif ON_VERCEL:
+    SECRET_KEY = secrets.token_urlsafe(50)
+else:
+    SECRET_KEY = 'django-insecure-*i!+a-1te-xcwj1sz@wpwzhr=4zjdc%ympqa6_9yusrwu304!#'
 
 # Debug pages show code and settings, so they are OFF on the live site
 DEBUG = not ON_VERCEL
@@ -92,9 +97,11 @@ WSGI_APPLICATION = 'webverse.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
-# Live site: SQLite can't keep data on Vercel, so we use a hosted PostgreSQL database.
-# Vercel fills in DATABASE_URL when the Neon database is connected to the project.
-# Laptops: no DATABASE_URL, so we keep using the simple SQLite file.
+# Three cases:
+# 1. DATABASE_URL is set (Neon connected in Vercel): use hosted PostgreSQL. Best for the live site.
+# 2. On Vercel WITHOUT a database: copy the ready-made demo database (demo_data/demo.sqlite3) into
+#    /tmp, the only writable folder on Vercel. It works, but changes are lost when Vercel restarts.
+# 3. Laptops: the normal db.sqlite3 file.
 if os.environ.get('DATABASE_URL'):
     url = urllib.parse.urlparse(os.environ['DATABASE_URL'])  # split the address into its parts
     DATABASES = {
@@ -106,6 +113,16 @@ if os.environ.get('DATABASE_URL'):
             'HOST': url.hostname,
             'PORT': url.port or 5432,
             'OPTIONS': {'sslmode': 'require'},  # hosted databases need an encrypted connection
+        }
+    }
+elif ON_VERCEL:
+    LIVE_DEMO_DB = Path('/tmp/webverse-demo.sqlite3')
+    if not LIVE_DEMO_DB.exists():  # first start of this Vercel instance
+        shutil.copyfile(BASE_DIR / 'demo_data' / 'demo.sqlite3', LIVE_DEMO_DB)
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': LIVE_DEMO_DB,
         }
     }
 else:

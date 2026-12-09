@@ -2,28 +2,58 @@
 
 Live site: **https://webversegotham.vercel.app/**
 
-## How it works, in one picture
+## Current mode: "demo database" (no setup needed)
+
+Right now the live site needs **no Vercel settings at all**:
+
+- It uses a ready-made demo database, `demo_data/demo.sqlite3`, that is part of the code.
+  When Vercel starts the app, it copies this file to `/tmp` (the only writable folder) and uses it.
+- **Everything works**: reporting, Control Room, assigning, responders, tracking.
+- **Limit:** changes are temporary. When Vercel restarts the app (after some idle time, or on a
+  new deploy), the data goes back to the 8 demo incidents (INC-0001 … INC-0008). If Vercel ever runs
+  two copies at once, each copy has its own data. For a hackathon demo this is fine. For data that
+  must be kept, do the "Upgrade" steps below.
+- **Logins:** `control` / `demo1234`, `responder1` / `demo1234`. The `admin` password on the live
+  site is **random and secret**. It's in the `.env.live` file on the laptop that built the demo
+  database (that file is never pushed to GitHub).
+- **Secret key:** if `DJANGO_SECRET_KEY` isn't set in Vercel, the app makes a random one each time it
+  starts (the key in `settings.py` is public on GitHub, so it is never used online).
+
+**Changing the demo data:** delete `db.sqlite3` (back it up first if needed), run `migrate`, run
+`DEMO_ADMIN_PASSWORD=some-secret python manage.py seed_demo`, then move `db.sqlite3` to
+`demo_data/demo.sqlite3`, then commit and push.
+
+---
+
+## Upgrade (optional): permanent data with Neon PostgreSQL
+
+Do the "One-time setup" steps below. As soon as `DATABASE_URL` exists in Vercel, the app uses
+PostgreSQL instead of the demo database, with no code change needed.
+
+## How deploying works, in one picture
 
 ```
 Your laptop ──git push──▶ GitHub ──auto──▶ Vercel builds & runs Django ──▶ webversegotham.vercel.app
                                                      │
                                                      ▼
-                                        Neon PostgreSQL database (data lives here)
+                       demo_data/demo.sqlite3 copied to /tmp   (or Neon PostgreSQL after the upgrade)
 ```
 
 - Vercel is connected to our GitHub repo. **Every push to `main` deploys automatically.** No command-line tool is needed.
-- Vercel finds `manage.py`, so it knows this is Django. It installs `requirements.txt`, collects static files (like `app.js`) and serves them from its CDN.
+- `vercel.json` tells Vercel this is a **Django** project (`"framework": "django"`). Without it, Vercel kept the old
+  "Other" (static website) setting from when this repo was a plain HTML site, and showed 404.
+- Vercel finds `manage.py`, so it knows where the Django app is. It installs `requirements.txt`, collects static files (like `app.js`) and serves them from its CDN.
 - **On laptops nothing changes:** SQLite, DEBUG on, photo uploads on.
 
 ## Why the live site is different from our laptops
 
 | | Laptop | Live site (Vercel) | Why |
 |---|---|---|---|
-| Database | SQLite file | **Neon PostgreSQL** | Vercel's disk is read-only and temporary, so a SQLite file would lose data |
+| Database | SQLite file | Demo copy in `/tmp` now; **Neon PostgreSQL** after the upgrade | Vercel's disk is read-only and temporary |
 | DEBUG | On | **Off** | Debug pages would show our code and settings to anyone |
-| Secret key | Dev key in `settings.py` | `DJANGO_SECRET_KEY` setting in Vercel | The real key must not be in GitHub |
+| Secret key | Dev key in `settings.py` | `DJANGO_SECRET_KEY` in Vercel, or random at start-up | The dev key is public on GitHub |
 | Photo upload | On | **Off** ("turned off on the online demo") | No storage for uploaded files on Vercel |
-| Admin password | `admin1234` | Secret `DEMO_ADMIN_PASSWORD` | `admin1234` is public in our README |
+| Admin password | `admin1234` | Random secret (see `.env.live`) | `admin1234` is public in our README |
 
 `webverse/settings.py` picks the right column automatically: Vercel sets `VERCEL=1` on the live site.
 
@@ -38,7 +68,7 @@ Your laptop ──git push──▶ GitHub ──auto──▶ Vercel builds & r
 
 ---
 
-## One-time setup (about 10 minutes)
+## One-time setup for the upgrade (about 10 minutes)
 
 ### Step 1 – Create the database (Vercel dashboard)
 1. Open the **webversegotham** project on vercel.com.
