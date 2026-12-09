@@ -188,6 +188,7 @@
         <div class="mt-4">
           <label for="{{ form.location_text.id_for_label }}" class="label">{{ form.location_text.label }} *</label>
           {{ form.location_text }}
+          <p id="area-hint" class="text-xs muted mt-1" hidden>Filled in from your location. You can change it.</p>
           {% for error in form.location_text.errors %}<p class="errorlist">{{ error }}</p>{% endfor %}
         </div>
       </div>

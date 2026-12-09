@@ -103,6 +103,7 @@ function canvasToBlob(canvas) {
 // ---------- Step 1: a photo or video was chosen ----------
 async function handleFile(file) {
   if (!file) return;
+  startLocating();  // find the GPS position while the photo is being checked
   const myId = ++analysisId;
   const isVideo = file.type.startsWith('video/');
   document.getElementById('analyzing-title').textContent = isVideo ? 'Checking your video…' : 'Checking your photo…';
@@ -247,6 +248,7 @@ noteInput.addEventListener('input', () => {
 });
 
 document.getElementById('no-photo').addEventListener('click', () => {
+  startLocating();
   previewInput.value = '';
   showChooser();
 });
@@ -285,9 +287,66 @@ document.getElementById('change-type').addEventListener('click', () => {
 // (Leaflet can't measure a map that is hidden).
 const latInput = document.getElementById('id_latitude');
 const lonInput = document.getElementById('id_longitude');
+const areaInput = document.getElementById('id_location_text');
+const areaHint = document.getElementById('area-hint');
 const locationStatus = document.getElementById('location-status');
 let map = null;
 let marker = null;
+
+// The phone's GPS position. We start looking for it early (when a photo is chosen),
+// so the pin is usually ready by the time the citizen reaches step 3.
+let gpsState = 'idle';   // 'idle', 'finding', 'found' or 'failed'
+let gps = null;          // { lat, lon, accuracy } once found
+let gpsError = '';
+let pinFromUser = false; // the citizen placed the pin themselves, so GPS must not move it
+
+function setStatus(text, kind = '') {
+  locationStatus.textContent = text;
+  const colours = { ok: 'text-green-700 font-semibold', error: 'text-red-700 font-semibold' };
+  locationStatus.className = `text-sm ${colours[kind] || 'muted'}`;
+}
+
+function startLocating() {
+  if (gpsState === 'finding') return;  // already looking
+  if (!window.isSecureContext || !navigator.geolocation) {
+    gpsState = 'failed';
+    gpsError = 'This browser cannot share your location here. Please tap the map to place the pin.';
+    showGps();
+    return;
+  }
+  gpsState = 'finding';
+  showGps();
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      gpsState = 'found';
+      gps = { lat: pos.coords.latitude, lon: pos.coords.longitude, accuracy: Math.round(pos.coords.accuracy) };
+      showGps();
+    },
+    (error) => {
+      gpsState = 'failed';
+      gpsError = error.code === error.PERMISSION_DENIED
+        ? 'Location is blocked. Allow location for this site in your browser settings, or tap the map.'
+        : "Couldn't find you (no GPS signal). Tap the map to place the pin.";
+      showGps();
+    },
+    // enableHighAccuracy = use real GPS on phones; give up after 15 s; a fix up to 1 min old is fine
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }
+  );
+}
+
+// Show the GPS result on the map (runs when GPS answers, and again when the map is created)
+function showGps() {
+  if (map === null || pinFromUser) return;  // no map yet, or the citizen already chose a spot
+  if (gpsState === 'finding') {
+    setStatus('📡 Finding your location…');
+  } else if (gpsState === 'failed') {
+    setStatus(gpsError, 'error');
+  } else if (gpsState === 'found') {
+    setPin(gps.lat, gps.lon);
+    map.setView([gps.lat, gps.lon], 16);
+    setStatus(`📍 Your location (±${gps.accuracy} m). Drag the pin if it's not exact.`, 'ok');
+  }
+}
 
 function setUpMap() {
   if (map !== null) return;
@@ -295,13 +354,21 @@ function setUpMap() {
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '&copy; OpenStreetMap contributors'
   }).addTo(map);
-  map.on('click', (e) => setPin(e.latlng.lat, e.latlng.lng));
-  // If the form came back with errors, show the pin where it was
+  map.on('click', (e) => {
+    pinFromUser = true;
+    setPin(e.latlng.lat, e.latlng.lng);
+  });
   if (latInput.value && lonInput.value) {
+    // The form came back with errors: show the pin where it was, don't ask GPS again
     const lat = parseFloat(latInput.value);
     const lon = parseFloat(lonInput.value);
+    pinFromUser = true;
     setPin(lat, lon);
     map.setView([lat, lon], 15);
+  } else if (gpsState === 'idle') {
+    startLocating();  // e.g. came from a safety page link, so no photo step
+  } else {
+    showGps();        // GPS may have answered while the citizen was on steps 1–2
   }
 }
 
@@ -311,6 +378,7 @@ function setPin(lat, lon) {
     marker = L.marker([lat, lon], { draggable: true }).addTo(map);
     marker.on('dragend', () => {
       const pos = marker.getLatLng();
+      pinFromUser = true;
       setPin(pos.lat, pos.lng);
     });
   } else {
@@ -318,23 +386,46 @@ function setPin(lat, lon) {
   }
   latInput.value = lat.toFixed(6);
   lonInput.value = lon.toFixed(6);
-  locationStatus.textContent = 'Location set ✔ Drag the pin to adjust.';
-  locationStatus.className = 'text-sm text-green-700 font-semibold';
+  setStatus('Location set ✔ Drag the pin to adjust.', 'ok');
+  fillAreaName(lat, lon);
 }
 
-document.getElementById('use-location').addEventListener('click', () => {
-  if (!navigator.geolocation) {
-    locationStatus.textContent = 'Your browser cannot share location. Please tap the map.';
-    return;
+// Fill "Area or landmark" with the street and area name (free OpenStreetMap lookup, no API key).
+// Only if the box is empty or still holds our own earlier guess - never overwrite what the citizen typed.
+let autoAreaText = '';
+let areaLookupId = 0;  // so a slow, older answer can't overwrite a newer one
+
+async function fillAreaName(lat, lon) {
+  if (areaInput.value.trim() !== '' && areaInput.value !== autoAreaText) return;
+  const myId = ++areaLookupId;
+  const params = new URLSearchParams({ format: 'jsonv2', lat, lon, zoom: 17, 'accept-language': 'en' });
+  try {
+    const response = await fetch(`https://nominatim.openstreetmap.org/reverse?${params}`, {
+      referrerPolicy: 'strict-origin-when-cross-origin',  // OpenStreetMap asks apps to say who they are
+    });
+    const address = (await response.json()).address || {};
+    const parts = [
+      address.road,
+      address.neighbourhood || address.residential || address.suburb || address.quarter,
+      address.city || address.town || address.village,
+    ].filter(Boolean);
+    const text = [...new Set(parts)].join(', ');  // Set removes repeated names
+    if (!text || myId !== areaLookupId) return;
+    if (areaInput.value.trim() !== '' && areaInput.value !== autoAreaText) return;  // citizen typed meanwhile
+    areaInput.value = text;
+    autoAreaText = text;
+    areaHint.hidden = false;
+  } catch {
+    // Only a helper: if the lookup fails, the citizen types the area as before
   }
-  locationStatus.textContent = 'Finding your location…';
-  navigator.geolocation.getCurrentPosition(
-    (pos) => {
-      setPin(pos.coords.latitude, pos.coords.longitude);
-      map.setView([pos.coords.latitude, pos.coords.longitude], 16);
-    },
-    () => { locationStatus.textContent = 'Could not get your location. Please tap the map.'; }
-  );
+}
+
+areaInput.addEventListener('input', () => { areaHint.hidden = true; });
+
+document.getElementById('use-location').addEventListener('click', () => {
+  pinFromUser = false;  // the citizen asked for GPS, so let it move the pin
+  if (gpsState !== 'finding') gpsState = 'idle';
+  startLocating();
 });
 
 // Suggest a severity while the citizen types (server rule: utils.auto_severity)
